@@ -5,7 +5,7 @@ description: "Save a link, snippet, or decision into the brain inbox. Use when t
 
 # Capture
 
-Capture is fast and dumb. It writes one file into `inbox/`, runs `node sync.mjs`, and stops. It never sorts, summarizes into notes, or edits existing notes — that is triage's job. The one thing it writes outside `inbox/` is a taste line, in `taste.md`.
+Capture is fast and dumb. It writes one file into `inbox/`,and stops. It never sorts, summarizes into notes, or edits existing notes — that is triage's job. The one thing it writes outside `inbox/` is a taste line, in `taste.md`.
 
 ## Save something
 
@@ -21,8 +21,8 @@ Capture is fast and dumb. It writes one file into `inbox/`, runs `node sync.mjs`
      --source-file inbox/.source --body-file inbox/.body --note "<the user's reason, verbatim>"
    ```
    The script deletes both draft files after it writes the item.
-3. Run `node sync.mjs` from the brain folder. It commits the new item, pulls, and pushes.
-4. Reply in one line: `saved to inbox (<path>)`. If sync.mjs says "NOT pushed", add that to the reply.
+3. The host runs `sync-brain.py`. It commits the new item, pulls, and pushes.
+4. Reply in one line: `saved to inbox (<path>)`. Add to the reply: Host do the sync.
 
 ## Capture on your own
 
@@ -36,10 +36,9 @@ When the user corrects you with a reason, the taste line is
 ("why?") first. No reason, no entry.
 
 `taste.md` is a rule file, but it is the one you can write: insert the line under the right section
-of your copy of it. A change to it never goes straight to main: the host sync puts it on a branch for a PR the owner merges
-(`decisions/2026-11-22-brain-skill-changes-go-through-a-pr.md`). So write the line in `taste.md`, not
-in `inbox/`, run `node sync.mjs` from the brain folder, and say in the reply that it is waiting for the
-owner's review.
+of your copy of it. A change to it never goes straight to main: the host sync puts it on a branch for a PR the owner merges So write the line in `taste.md`, not
+in `inbox/`, and say in the reply that it is waiting for the
+owner's review after host sync.
 
 ## Gotchas
 
@@ -50,8 +49,7 @@ owner's review.
   The one exception is a taste line, which goes into `taste.md` (see Taste entries).
 - Rule files — `AGENTS.md`, `CLAUDE.md`, `skills/` — are read-only here and their changes go
   through a branch + PR the owner merges. When one should change, capture the proposed edit (exact text,
-  location, reason) into `inbox/` and say it needs a PR. `taste.md` is the exception (see Taste
-  entries). Never try to write the others: the write fails (read-only mount) or, worse, would land on
+  location, reason) into `inbox/` and say it needs a PR. Never try to write the others: the write fails (read-only mount) or, worse, would land on
   main unreviewed.
 - Don't paste secrets or other people's personal data into the brain, even when the user forwards them. Keep the link, drop the secret.
 - Screenshots: save the image file into `inbox/` next to the item and describe what it shows in the item's text.

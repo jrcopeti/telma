@@ -1,9 +1,9 @@
 # Setup: a SETUP.md that a user's coding agent follows to set up their own Telma
 
 **Goal:** a user hands `setup/SETUP.md` to their coding agent (Claude Code, Codex, Cursor), which sets
-up their own Telma on their own host, keeping their own brain, and stops at each 🙋 step where it
-needs them. The guide follows the course kit's module 8 guide: a Doctor Agent brief, Step 0
-decisions with defaults, a **Done when** check per step, 🙋 stops, secrets typed only in the user's
+up their own Telma on their own host, keeping their own brain, and stops at each ☝️ step where it
+needs them. The guide follows the m8 guide: a Doctor Agent brief, Step 0
+decisions with defaults, a **Done when** check per step, ☝️ stops, secrets typed only in the user's
 own terminal, and a Traps section.
 
 **Done when:** a fresh agent with no context from this work has run `setup/SETUP.md` end to end as a
@@ -27,8 +27,7 @@ guide, and the guide carries a "Last verified" date.
   from the private values file in the clone's git directory. Files are byte-for-byte the tested ones
   after that substitution, and for the owner every filled file is what is live today. The repo, its
   docs and scripts keep the name Telma.
-- **The user is never an existing one.** The module 8 guide creates `agent` too, so a course
-  student already has one running Hermes; Step 1 stops and asks for another name if the user exists.
+- **The user is never an existing one.** m8 creates `agent` too, so an user already has one running Hermes; Step 1 stops and asks for another name if the user exists.
 - **Laptop-side scripts read the host and user from `TELMA_HOST` and `TELMA_USER`** (defaults
   `agents-vps`, `agent`), read once in `check-drift.py`, which `deploy.py` and `evals/` reuse.
 - **The Discord IDs stay out of the repo.** They live only in Hermes's `.env`; the guide sets them.
@@ -39,7 +38,7 @@ guide, and the guide carries a "Last verified" date.
 - **`setup/check-brain.py` checks that contract** (the mounted paths, the four skills, the folders
   sync-brain pushes) in Step 0 and again in Verify, and lists what is missing.
 - **The agent refuses to go on while the brain repo is public.** The deploy key with write access is
-  a 🙋 step.
+  a ☝️ step.
 - **The model: the agent asks which chain the user wants.** The default is the tested chain in
   `config.overrides.yaml`. A different chain is allowed: the agent says it is untested (the
   injection results differ by model) and goes on with it. No free-only option.
@@ -67,7 +66,7 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 1 | Write this plan and its devlog; link them from AGENTS.md. | The owner merges it. | in progress |
+| 1 | Write this plan and its devlog; link them from AGENTS.md. | The owner merges it. | Done |
 | 2 | Read `TELMA_HOST` and `TELMA_USER` once in `check-drift.py`; make `deploy.py`, the smoke scripts and `evals/` use them instead of `agents-vps` and `/home/agent`. Make `INSTALLS` cover a host with Telma alone; the bot's install and `/opt/hermes-guard` are checked only where present. | Tests cover unset and set values and a Telma-only fake host; the owner's check is clean. | todo |
 | 3a | Fill placeholders in the manifest's host path and owner column (`{{HOME}}`, `{{USER}}`) and in `subset` mode before comparing; `deploy.py` prints the `hermes config set` commands filled. | Tests cover a home other than `/home/agent` in every mode. | todo |
 | 3b | Put `{{HOME}}` in `deploy.manifest`, `config.overrides.yaml`, `brain-triage-prompt.txt` and both `*.hooks.yaml`, and `{{TIMEZONE}}` in `config.overrides.yaml`. | The owner's check is clean with the placeholders filled. | todo |
@@ -84,7 +83,7 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 - A yes before each `check-drift.py` or `deploy.py` run against the live host (steps 2 to 4, 9).
 - Step 3c: the eval with the owner's yes, or the owner's waiver; it changes `SOUL.md`.
 - Step 8: the go for a second Hermes on the live host.
-- Step 9: a yes to create `telma-test`; the 🙋 steps (a throwaway Discord server, a test brain from
+- Step 9: a yes to create `telma-test`; the ☝️ steps (a throwaway Discord server, a test brain from
   the template, an OpenRouter key); a yes for each job switch-on; a yes to delete the user.
 - Any eval run: the owner's yes first.
 

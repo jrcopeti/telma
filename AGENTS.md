@@ -1,6 +1,6 @@
 # Telma
 
-Showcase repo for Telma, a Hermes agent on a VPS that keeps its owner's brain. She shares the host
+Telma, a Hermes agent on a VPS that keeps its owner's second brain. She shares the host
 with ticket-bay-bot (jrcopeti/ticket-bay-bot) and nothing else; the repos are split along the same
 trust boundary as the agents.
 

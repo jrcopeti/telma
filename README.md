@@ -29,6 +29,8 @@ She is a personal assistant the owner reaches from a phone, with the brain as he
 - **Remembers how the owner works:** Hermes memory keeps preferences across chats.
 - **Keeps the brain healthy:** lint checks for dead links, broken markdown and other
   problems, and posts a report.
+- **Keeps decisions current:** when a decision changes, the old one is marked superseded, or
+  amended if only part of it changed. Nothing is deleted, and her answers cite the current one.
 - **Keeps the brain in sync:** a host job pushes the brain to GitHub, and she pulls it back down.
 - **Her changes are reviewed:** skill and rule edits go to the remote on a branch for the owner to
   merge or reject.
@@ -123,7 +125,7 @@ rebuilt. The walls are permissions, mounts, network rules and hooks, not prompts
   the inbox has nowhere to send notes.
 - **Rule and skill changes are reviewed.** The sandbox mounts `skills/`, `AGENTS.md` and `CLAUDE.md`
   read-only, but Hermes's own skill editing runs on the host. So an edit to a skill or rule file, from
-  her chats, triage, the self-improvement review or the curator, is pulled out of her copy. Sync-brain
+  her chats, triage, the self-improvement review or the [curator](https://hermes-agent.nousresearch.com/docs/user-guide/features/curator), is pulled out of her copy. Sync-brain
   puts every such change on `telma/proposals` (`taste.md` too, which she can write) for the owner to
   merge or reject.
 - **Watched where blocking would cost her.** Chats keep web and browser tools. A tripwire posts to

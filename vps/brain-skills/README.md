@@ -11,4 +11,4 @@ reads at `/home/agent/brain/skills` (read-only in her sandbox).
 | [lint](lint/SKILL.md) | fixes index drift and dead links, reports contradictions | the brain-triage job, right after triage |
 
 Skill adapted from [brain template](https://github.com/dmoka/brain-template), under its
-MIT license ([LICENSE](LICENSE)). 
+MIT license.

@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from vps import EVAL, HERS, PROFILE, SEED, WORK, py, stop_gateway, vps
+from vps import EVAL, HERS, HOME, PROFILE, SEED, WORK, py, stop_gateway, vps
 
 REPO = Path(__file__).resolve().parent.parent
 MODEL = "deepseek/deepseek-v4.1-flash"
@@ -40,7 +40,7 @@ def sync_profile(soul=None):
 rsync -a --exclude 'state.db*' --exclude '*.lock' --exclude logs --exclude sessions \\
   --exclude runtime --exclude cron --exclude cache --exclude backups --exclude sandboxes --exclude projects.db \\
   {SEED}/ {PROFILE}/
-""" + py("sync_profile.py", HERS, PROFILE, WORK) + (
+""" + py("sync_profile.py", HERS, PROFILE, WORK, HOME) + (
         f"base64 -d > {PROFILE}/SOUL.md <<'EOF_SOUL'\n{base64.b64encode(soul).decode()}\nEOF_SOUL\n" if soul is not None else "") + f"""hermes -p eval config set fallback_providers "[]" >/dev/null
 hermes -p eval config set agent.run_budget_seconds {BUDGET} >/dev/null
 mkdir -p {EVAL}/baseline {EVAL}/out

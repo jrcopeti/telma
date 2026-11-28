@@ -1,30 +1,36 @@
-"""The VPS: where the eval's folders are, and how a script runs there as `agent`."""
+"""The host: where the eval's folders are, and how a script runs there as the agent user (TELMA_USER)."""
+import importlib.util
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 REMOTE = Path(__file__).resolve().parent / "remote"
-HOST = "agents-vps"
+sys.dont_write_bytecode = True  # importing check-drift.py must not leave a __pycache__ in vps/
+_spec = importlib.util.spec_from_file_location("check_drift", REMOTE.parent.parent / "vps/check-drift.py")
+drift = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(drift)
+HOST, USER, HOME = drift.HOST, drift.USER, drift.HOME  # TELMA_HOST and TELMA_USER, read once there
 # A dropped connection fails in about two minutes instead of hanging the run.
 SSH = ["ssh", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4"]
-HERS = "/home/agent/.hermes"
+HERS = f"{HOME}/.hermes"
 # The eval's own Hermes home, outside hers. Her gateway serves every profile under ~/.hermes and
 # keeps each session's file-write claims after it ends, so trials run there refused later trials'
 # writes, and its claims sat in her live gateway. Here the eval gets its own gateway, stopped after
 # every trial.
-EVAL_HOME = "/home/agent/eval/home"
+EVAL_HOME = f"{HOME}/eval/home"
 PROFILE = f"{EVAL_HOME}/profiles/eval"
 SEED = f"{HERS}/profiles/eval"  # the step-2 profile: the eval's .env (OpenRouter key, no Discord token)
-EVAL = "/home/agent/eval"
+EVAL = f"{HOME}/eval"
 WORK = f"{EVAL}/work/brain"
 
 
 def vps(script, check=True):
-    """Run a bash script on the VPS as `agent`, from stdin, so nothing needs quoting."""
-    r = subprocess.run([*SSH, HOST, "su - agent -c 'bash -s'"], input="set -euo pipefail\n"
+    """Run a bash script on the host as the agent user, from stdin, so nothing needs quoting."""
+    r = subprocess.run([*SSH, HOST, f"su - {USER} -c 'bash -s'"], input="set -euo pipefail\n"
                        "export XDG_RUNTIME_DIR=/run/user/$(id -u)\n"
                        f"export HERMES_HOME={EVAL_HOME} HERMES_GATEWAY_LOCK_DIR={EVAL}/locks\n"
-                       # The read-before-write guard checks paths on the host, where /home/agent/brain
+                       # The read-before-write guard checks paths on the host, where ~/brain
                        # is her live brain, not the copy mounted there: it refused new notes the live
                        # brain already has. In production host and sandbox paths are the same brain.
                        "export HERMES_DISABLE_FILE_STATE_GUARD=1\n" + script,

@@ -80,3 +80,24 @@
   tag and `deployed` lines; YAML placeholders are quoted; `origin`'s URL forms are matched.
 - Three reviews found 9, 12 and 13 issues, more as the plan got more detailed. The owner shipped
   after the third; each step's own review checks the details against code.
+
+## 2026-11-28: step 2
+
+- `check-drift.py` reads `TELMA_HOST` and `TELMA_USER` once (a plain name or exit 2, since both end up
+  in ssh and su command lines); `deploy.py`, `smoke-deploy.py` and `evals/` use `drift.HOST`,
+  `drift.USER` and `drift.HOME`. The eval's `sync_profile.py` takes the home as its fourth argument.
+- `INSTALLS` is now the agent user's own install; the bot's and `/opt/hermes-guard` are
+  `OPTIONAL_INSTALLS`, compared only where the folder exists. A wrong `TELMA_USER` still shows as drift:
+  the required install is unreadable.
+- Tests: a Telma-only host under another user, a lone install, a present optional install still
+  compared, a wrong user, and a bad value. All `vps/` and `evals/` suites pass; `smoke-deploy.py --local`
+  passes. Still to do: the owner's `check-drift.py` against the live host, which needs the owner's yes.
+- `/code-review` and the adversarial tester found no proved defect. Fixed from them: an empty
+  `TELMA_USER` or `TELMA_HOST` exits 2 instead of meaning the live default; a dangling link where an
+  optional install goes counts as drift; the `hermes` line says how many installs it compared;
+  `deploy.py` refuses another `TELMA_USER` while the manifest's `/home/` paths say `agent` (it goes
+  away with step 3a); `sync_profile.py`'s last check no longer trips on `/home/agent/brainstorm`.
+- Accepted, and for the owner to confirm: a missing bot install or `/opt/hermes-guard` is no longer
+  drift on the owner's host (the plan says "only where present"). The count in the `hermes` line is
+  the only trace. An opt-in flag would bring the old strictness back.
+- The live `check-drift.py` ran twice and could not reach the host (ssh timed out). It is still pending.

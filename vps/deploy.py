@@ -45,9 +45,9 @@ COPIED = {"exact", "redacted"}
 # first. The skills and the config aren't copied here, but their lines are gated all the same.
 EVAL_GATED = {"SOUL.md"}  # by file name; the tree line and the keys below are gated too
 EVAL_KEYS = {"model", "fallback_providers"}
-BACKUPS = "/home/agent/.hermes/deploy-backups"
-LEDGER = "/home/agent/.hermes/cron/executions.db"
-RESTART = "sudo systemctl --user -M agent@ restart hermes-gateway"
+BACKUPS = f"{drift.HOME}/.hermes/deploy-backups"
+LEDGER = f"{drift.HOME}/.hermes/cron/executions.db"
+RESTART = f"sudo systemctl --user -M {drift.USER}@ restart hermes-gateway"
 AFTER = {
     "new-chat": "takes effect in her next chat; a chat already open keeps the old one",
     "rebuild-sandbox": "rebuild the sandbox image (config's terminal.docker_image) as agent; containers "
@@ -216,6 +216,10 @@ def deploy(args):
     if args.skip_eval and not any(Path(p).name in EVAL_GATED for p in args.paths):
         raise Stop(f"--skip-eval covers only {', '.join(sorted(EVAL_GATED))}: the skills, the model and the "
                    "fallback order still need --eval-run")
+    stray = [r["host"] for r in rows.values() if r["host"].startswith("/home/")
+             and not r["host"].startswith(drift.HOME + "/")]
+    if stray:  # until the manifest's paths follow TELMA_USER (docs/setup/PLAN.md step 3), they'd write another user's files
+        raise Stop(f"TELMA_USER={drift.USER}, but {drift.MANIFEST} has host paths outside {drift.HOME}: {stray[0]}")
     head = preflight()
 
     files = []
@@ -304,7 +308,7 @@ def deploy(args):
     try:
         r = remote({"action": "copy", "backups": BACKUPS, "stamp": stamp, "files": files_req, "ledger": LEDGER,
                     "running_code": (HERE / "remote/running_jobs.py").read_text(),
-                    "as_agent": ["bash", "-c"] if root() else ["su", "-", "agent", "-c"]})
+                    "as_agent": ["bash", "-c"] if root() else ["su", "-", drift.USER, "-c"]})
     except KeyboardInterrupt:
         r = None
     if r is not None and r.returncode in (4, 5):

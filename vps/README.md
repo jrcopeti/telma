@@ -125,7 +125,12 @@ the host itself: whether both Hermes installs are on the same commit, and whethe
 | differs | The sides differ and there is no `deployed` tag to say which one is newer. |
 
 The check posts one test alert to the alerts channel each time, because the hooks doctor runs the
-hooks once. That is expected. It needs an ssh alias `agents-vps` with root access.
+hooks once. That is expected. It needs an ssh alias with root access: `agents-vps`, or the name in `TELMA_HOST`. The agent user is
+`agent`, or the name in `TELMA_USER`. `check-drift.py` reads both once; `deploy.py`, `smoke-deploy.py`
+and the eval reuse them. A host with Telma alone works: the bot's Hermes install and
+`/opt/hermes-guard` are compared only where they exist, and the `hermes` line says how many installs it
+compared. The manifest's host paths still say `/home/agent` until step 3 of `docs/setup/PLAN.md`, so
+`deploy.py` refuses another `TELMA_USER` until then.
 
 ## Deploying a change, step by step
 

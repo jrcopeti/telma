@@ -176,7 +176,7 @@ class Smoke(unittest.TestCase):
         with sqlite3.connect(src) as db:
             db.execute("CREATE TABLE executions (id TEXT PRIMARY KEY, job_id TEXT NOT NULL, source TEXT NOT NULL, "
                        "process_id TEXT NOT NULL, pid INTEGER NOT NULL, status TEXT NOT NULL, claimed_at TEXT NOT NULL)")
-        return {"root": str(root), "parent": str(root.parent), "action": "setup", "ledger": "/home/agent/.hermes/cron/executions.db",
+        return {"root": str(root), "parent": str(root.parent), "home": "/home/agent", "action": "setup", "ledger": "/home/agent/.hermes/cron/executions.db",
                 "ledger_src": str(src), "as_agent": ["bash", "-c"], "uid": os.getuid(), "gid": os.getgid(),
                 "ledger_copy_code": (REMOTE / "ledger_copy.py").read_text()}
 
@@ -233,7 +233,7 @@ class Smoke(unittest.TestCase):
             parent = t / "parent"
             parent.mkdir()
             (parent / "deploy-smoke-20261125T120000Z").symlink_to(keep)
-            self.host("smoke_host.py", {"root": str(parent / "deploy-smoke-20261125T120000Z"), "parent": str(parent), "action": "cleanup"})
+            self.host("smoke_host.py", {"root": str(parent / "deploy-smoke-20261125T120000Z"), "parent": str(parent), "home": "/home/agent", "action": "cleanup"})
             self.assertTrue((keep / "f").exists())
 
 

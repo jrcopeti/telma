@@ -23,7 +23,8 @@ JOBS = {"job-a": {"schedule": "every 15m", "script": "a.sh", "interpreter": "/us
 class Fake:
     """A repo with every manifest mode, and a host folder that matches it."""
 
-    def __init__(self, tmp):
+    def __init__(self, tmp, user="agent", bot=True, guard=True):
+        self.user = user
         self.repo, self.host, self.bin = tmp / "repo", tmp / "host", tmp / "bin"
         self.git("init", "-q", str(self.repo), cwd=tmp)
         (self.repo / "vps").mkdir()
@@ -50,7 +51,7 @@ class Fake:
         self.write_host("/h/SOUL.md", "You keep Ana's brain.\n")
         self.write_host("/h/config.yaml", "model:\n  default: m1\n  provider: x\nterminal:\n  backend: docker\n"
                         "  cwd: /w\n  timeout: 60\n  docker_volumes:\n  - /a:/b\nstreaming: true\n", 0o600)
-        self.write_host("/home/agent/.hermes/.env", 'OPENROUTER_API_KEY=sk-secret\nTERMINAL_ENV=docker\n'
+        self.write_host(f"/home/{user}/.hermes/.env", 'OPENROUTER_API_KEY=sk-secret\nTERMINAL_ENV=docker\n'
                         'TERMINAL_DOCKER_VOLUMES="[\\"/a:/b\\"]"\nTERMINAL_TIMEOUT=60\n', 0o600)
         self.jobs = [{"name": "job-a", "schedule": {"display": "every 15m"}, "script": "a.sh", "interpreter": "/usr/bin/python3", "skills": [],
                       "enabled_toolsets": None, "prompt": "", "enabled": True, "no_agent": True, "deliver": "discord"},
@@ -60,12 +61,14 @@ class Fake:
                      {"name": "dentist-reminder", "schedule": {"display": "once"}, "prompt": "call the dentist"}]
         self.write_jobs()
         self.write_host("/h/skills/triage/SKILL.md", "# triage\n")
-        guard = self.host / "opt/hermes-guard"
-        guard.mkdir(parents=True)
-        self.git("init", "-q", cwd=guard)
-        self.git("commit", "-q", "--allow-empty", "-m", "v1", cwd=guard)
-        for d in ("home/agent/.hermes/hermes-agent", "home/ticket-bay-bot/.hermes/hermes-agent"):
-            self.git("clone", "-q", str(guard), str(self.host / d), cwd=tmp)
+        origin = tmp / "hermes-origin"
+        origin.mkdir()
+        self.git("init", "-q", cwd=origin)
+        self.git("commit", "-q", "--allow-empty", "-m", "v1", cwd=origin)
+        installs = [f"home/{user}/.hermes/hermes-agent"] + (["home/ticket-bay-bot/.hermes/hermes-agent"] if bot else []) \
+            + (["opt/hermes-guard"] if guard else [])
+        for d in installs:
+            self.git("clone", "-q", str(origin), str(self.host / d), cwd=tmp)
         self.bin.mkdir()
         self.doctor("All shell hooks look healthy.")
 
@@ -96,9 +99,9 @@ class Fake:
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "c")
 
-    def run(self):
+    def run(self, **extra):
         env = {**os.environ, **GIT_ENV, "DRIFT_HOST_ROOT": str(self.host),
-               "PATH": f"{self.bin}:{os.environ['PATH']}"}
+               "PATH": f"{self.bin}:{os.environ['PATH']}", **extra}
         r = subprocess.run(["python3", str(self.repo / "vps/check-drift.py")], cwd=self.repo, env=env,
                            capture_output=True, text=True)
         self.code, self.out = r.returncode, r.stdout + r.stderr
@@ -271,6 +274,78 @@ class CheckDrift(unittest.TestCase):
         self.f.run()
         self.assertIn("2 issue(s) found", self.f.out)
         self.assertEqual(self.f.code, 1)
+
+
+class OtherHost(unittest.TestCase):
+    """TELMA_USER names the agent user; a host with Telma alone has no bot install and no guard."""
+
+    def fake(self, **kw):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Fake(Path(tmp.name), **kw)
+
+    def test_a_telma_only_host_under_another_user_is_in_sync(self):
+        f = self.fake(user="telma-test", bot=False, guard=False)
+        s = f.run(TELMA_USER="telma-test")
+        self.assertTrue(s["hermes"].startswith("ok"), f.out)
+        self.assertEqual(s["vps/config.overrides.yaml"], "in sync", f.out)  # its .env came from /home/telma-test
+        self.assertEqual(f.code, 0, f.out)
+
+    def test_the_default_user_is_agent_and_a_lone_install_is_enough(self):
+        f = self.fake(bot=False, guard=False)
+        s = f.run()
+        self.assertTrue(s["hermes"].startswith("ok"), f.out)
+        self.assertEqual(f.code, 0, f.out)
+
+    def test_a_present_optional_install_is_still_compared(self):
+        f = self.fake(guard=False)
+        f.git("commit", "-q", "--allow-empty", "-m", "v2", cwd=f.host / "home/ticket-bay-bot/.hermes/hermes-agent")
+        self.assertTrue(f.run()["hermes"].startswith("differs"), f.out)
+        self.assertEqual(f.code, 1)
+
+    def test_the_wrong_user_finds_no_install_and_no_env(self):
+        f = self.fake()
+        s = f.run(TELMA_USER="someone")
+        self.assertTrue(s["hermes"].startswith("differs"), f.out)
+        self.assertEqual(f.code, 1)
+
+    def test_a_user_or_host_that_isnt_a_plain_name_stops(self):
+        f = self.fake()
+        for env in ({"TELMA_USER": "a b; rm"}, {"TELMA_HOST": "-oProxyCommand=x"}):
+            f.run(**env)
+            self.assertEqual(f.code, 2, f.out)
+            self.assertIn("isn't a plain name", f.out)
+
+    def test_an_empty_user_or_host_stops_instead_of_meaning_the_live_default(self):
+        f = self.fake()
+        for env in ({"TELMA_USER": ""}, {"TELMA_HOST": ""}):
+            f.run(**env)
+            self.assertEqual(f.code, 2, f.out)
+
+    def test_a_dangling_link_where_an_optional_install_goes_is_drift(self):
+        f = self.fake()
+        shutil.rmtree(f.host / "opt/hermes-guard")
+        (f.host / "opt/hermes-guard").symlink_to("/nonexistent-target")
+        self.assertTrue(f.run()["hermes"].startswith("differs"), f.out)
+
+    def test_the_hermes_line_says_how_many_installs_it_compared(self):
+        f = self.fake()
+        f.run()
+        self.assertRegex(f.out, r"hermes +ok \w+ \(3 installs\)")
+        f = self.fake(bot=False, guard=False)
+        f.run()
+        self.assertRegex(f.out, r"hermes +ok \w+ \(1 install\)")
+
+    def test_deploy_refuses_another_user_while_the_manifest_says_agent(self):
+        deploy = Path(SCRIPT).parent / "deploy.py"
+        row = next(l.split()[0] for l in (Path(SCRIPT).parent / "deploy.manifest").read_text().splitlines()
+                   if l.strip() and not l.startswith("#"))
+        code = ("import importlib.util as u, argparse, sys;s=u.spec_from_file_location('d', sys.argv[1]);m=u.module_from_spec(s);"
+                "s.loader.exec_module(m)\ntry: m.deploy(argparse.Namespace(paths=[sys.argv[2]], skip_eval=False))\n"
+                "except m.Stop as e: print(e)")
+        r = subprocess.run(["python3", "-c", code, str(deploy), row], capture_output=True, text=True,
+                           env={**os.environ, "TELMA_USER": "telma-test"})
+        self.assertIn("outside /home/telma-test", r.stdout, r.stdout + r.stderr)
 
 
 if __name__ == "__main__":

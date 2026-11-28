@@ -6,7 +6,8 @@ One line per file in deploy.manifest (path, status, owner:group, mode, short has
 then the Hermes lockstep and `hermes hooks doctor`. The doctor runs each hook once on a test payload,
 so cron-alert posts one `test-session` alert per check. Exit 0 when everything is in sync and ok,
 1 on drift, 2 when the check can't run. DRIFT_HOST_ROOT=<folder> reads a fake host from that folder
-instead of the VPS (the tests).
+instead of the VPS (the tests). TELMA_HOST (default agents-vps) and TELMA_USER (default agent) name
+the host and the agent user; deploy.py, smoke-deploy.py and evals/ read them from here.
 """
 import hashlib
 import json
@@ -24,13 +25,27 @@ except ImportError:
 
 REPO = Path(__file__).resolve().parent.parent
 MANIFEST = "vps/deploy.manifest"
-HOST = "agents-vps"
+
+
+def setting(name, default, shape):
+    """An environment value that ends up in an ssh or su command line: a plain name or it stops."""
+    value = os.environ.get(name, default)  # set but empty is refused, like DRIFT_HOST_ROOT: never the live default
+    if not re.fullmatch(shape, value):
+        print(f"check-drift: {name}={value!r} isn't a plain name", file=sys.stderr)
+        sys.exit(2)
+    return value
+
+
+HOST = setting("TELMA_HOST", "agents-vps", r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
+USER = setting("TELMA_USER", "agent", r"[a-z_][a-z0-9_-]*")
+HOME = f"/home/{USER}"
 SSH = ["ssh", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4"]
 TAG = "deployed"
 MODES = {"exact", "redacted", "subset", "jobs", "tree"}
 TREE_SKIP = {"README.md", "LICENSE"}  # the template's credit, not deployed
-INSTALLS = ["/home/agent/.hermes/hermes-agent", "/home/ticket-bay-bot/.hermes/hermes-agent", "/opt/hermes-guard"]
-ENV_FILE = "/home/agent/.hermes/.env"
+INSTALLS = [f"{HOME}/.hermes/hermes-agent"]
+OPTIONAL_INSTALLS = ["/home/ticket-bay-bot/.hermes/hermes-agent", "/opt/hermes-guard"]  # compared only where present (a dangling link counts as present)
+ENV_FILE = f"{HOME}/.hermes/.env"
 PLACEHOLDER = re.compile(r"\{\{([A-Z_]+)\}\}")
 
 # Runs on the host (or against DRIFT_HOST_ROOT) and prints one JSON object: stat and hashes only,
@@ -108,7 +123,7 @@ if req["env"] and os.path.isfile(R + req["env_file"]):
             env[name] = value
 out["env"] = env
 out["commits"] = {}
-for d in req["installs"]:
+for d in req["installs"] + [d for d in req["optional_installs"] if os.path.lexists(R + d)]:
     code, text = run(["git", "-c", "safe.directory=*", "-C", R + d, "rev-parse", "HEAD"])
     out["commits"][d] = text.strip() if code == 0 else None
 code, text = run(req["as_agent"] + ["hermes hooks doctor"])
@@ -254,8 +269,9 @@ def collect(request):
     root = os.environ.get("DRIFT_HOST_ROOT")
     if root == "":
         raise Stop("DRIFT_HOST_ROOT is set but empty: a fake host folder, or unset for the VPS")
-    request = {**request, "root": root or "", "installs": INSTALLS, "env_file": ENV_FILE,
-               "as_agent": ["bash", "-c"] if root else ["su", "-", "agent", "-c"]}
+    request = {**request, "root": root or "", "installs": INSTALLS,
+               "optional_installs": OPTIONAL_INSTALLS, "env_file": ENV_FILE,
+               "as_agent": ["bash", "-c"] if root else ["su", "-", USER, "-c"]}
     arg = json.dumps(request)
     if root:
         cmd = [sys.executable, "-I", "-c", COLLECT, arg]
@@ -379,7 +395,7 @@ def check():
 
     commits = host["commits"]
     if None not in commits.values() and len(set(commits.values())) == 1:
-        hermes = f"ok {next(iter(commits.values()))[:12]}"
+        hermes = f"ok {next(iter(commits.values()))[:12]} ({len(commits)} install{'s' * (len(commits) > 1)})"
     else:
         hermes = "differs: " + ", ".join(f"{d} {(c or 'unreadable')[:12]}" for d, c in commits.items())
     doctor = host["doctor"]

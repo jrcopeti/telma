@@ -10,6 +10,5 @@ reads at `/home/agent/brain/skills` (read-only in her sandbox).
 | [triage](triage/SKILL.md) | files each inbox item in one home and empties the inbox | the brain-triage job |
 | [lint](lint/SKILL.md) | fixes index drift and dead links, reports contradictions | the brain-triage job, right after triage |
 
-They come from Daniel Moka's [brain template](https://github.com/dmoka/brain-template), under its
-MIT license ([LICENSE](LICENSE)). The owner has changed `triage` and `lint` since; each change goes
-through a PR on the brain repo, and the triage skill's wording is tested by the eval.
+Skill adapted from [brain template](https://github.com/dmoka/brain-template), under its
+MIT license.

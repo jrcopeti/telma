@@ -5,7 +5,7 @@ description: "Save a link, snippet, or decision into the brain inbox. Use when t
 
 # Capture
 
-Capture is fast and dumb. It writes one file into `inbox/`, runs `node sync.mjs`, and stops. It never sorts, summarizes into notes, or edits existing notes — that is triage's job. The one thing it writes outside `inbox/` is a taste line, in `taste.md`.
+Capture is fast and dumb. It writes one file into `inbox/`, syncs it, and stops. It never sorts, summarizes into notes, or edits existing notes — that is triage's job. The one thing it writes outside `inbox/` is a taste line, in `taste.md`.
 
 ## Save something
 
@@ -21,8 +21,10 @@ Capture is fast and dumb. It writes one file into `inbox/`, runs `node sync.mjs`
      --source-file inbox/.source --body-file inbox/.body --note "<the user's reason, verbatim>"
    ```
    The script deletes both draft files after it writes the item.
-3. Run `node sync.mjs` from the brain folder. It commits the new item, pulls, and pushes.
-4. Reply in one line: `saved to inbox (<path>)`. If sync.mjs says "NOT pushed", add that to the reply.
+3. Sync, the way your setup allows:
+   - If you can run commands, run `node sync.mjs` from the brain folder. It commits the new item, pulls, and pushes.
+   - If you are sandboxed (no shell, or the brain is mounted read-only), skip it. The host runs its own sync and picks the item up.
+4. Reply in one line: `saved to inbox (<path>)`. If sync.mjs says "NOT pushed", add that to the reply. If you are sandboxed, add that the host sync will push it.
 
 ## Capture on your own
 
@@ -36,10 +38,11 @@ When the user corrects you with a reason, the taste line is
 ("why?") first. No reason, no entry.
 
 `taste.md` is a rule file, but it is the one you can write: insert the line under the right section
-of your copy of it. A change to it never goes straight to main: the host sync puts it on a branch for a PR the owner merges
-(`decisions/2026-11-22-brain-skill-changes-go-through-a-pr.md`). So write the line in `taste.md`, not
-in `inbox/`, run `node sync.mjs` from the brain folder, and say in the reply that it is waiting for the
-owner's review.
+of your copy of it. A change to it never goes straight to main: the sync puts it on a branch for a PR
+the owner merges. So write the line
+in `taste.md`, not in `inbox/`, sync as in step 3 of Save something (`node sync.mjs`, or the host sync
+if you are sandboxed), and say in the reply that it is waiting for the owner's review. If sync.mjs
+says "NOT pushed", add that to the reply. Or just say that the host sync will push it if you are sandboxed.
 
 ## Gotchas
 

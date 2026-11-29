@@ -64,8 +64,10 @@ The owner merges the PR (after the eval, for a skill) or deletes the branch.
 [`brain-skills/`](brain-skills/) is a copy of the skills, credited to the MIT brain template they
 come from. A change to them goes through a PR on the brain repo. Once it merges, sync-brain brings it
 to the host, and a PR here copies the merged file into `brain-skills/`. Skipping that last step makes
-the check read "host ahead" for the skill. The bundled skills Hermes installs in `~/.hermes/skills/`
-are its own and aren't copied.
+the check read "host ahead" for the skill. Then run `deploy.py` on the folder, with the eval run (see
+"Deploying a change"): it copies nothing, because sync-brain does that, but it checks the run, re-checks
+the host and offers the tags. The bundled skills Hermes installs in `~/.hermes/skills/` are its own and
+aren't copied.
 
 ## Her jobs
 
@@ -154,8 +156,9 @@ nothing else, because the tag is public; keep the why in the private brain. Skil
 keys still need a run. The two flags are alternatives.
 
 `deploy.py` does not write `config.yaml`, `.env` or `jobs.json`. For those it prints the
-`hermes config set` commands or the job change to make by hand. Brain skills do not go through
-`deploy.py` at all: see "The skills" above.
+`hermes config set` commands or the job change to make by hand. For the brain skills (a `tree` line)
+it copies nothing: sync-brain brings them to the host. Run `python3 vps/deploy.py vps/brain-skills/
+--eval-run <results .jsonl>` once the brain PR is merged; see "The skills" above.
 
 ## The two tags
 

@@ -5,8 +5,9 @@ way a deploy runs them, against a scratch folder, never her live files.
 python3 vps/smoke-deploy.py           over ssh to the host as root, `su - $TELMA_USER` for the ledger read
 python3 vps/smoke-deploy.py --local   a rehearsal on this machine, as the current user
 
-A scratch folder deploy-smoke-<time> under /var/tmp holds a file owned by agent, a root-owned closed
-backups folder and a copy of her cron ledger (made by `agent`, the original opened read-only). It
+A scratch folder deploy-smoke-<time> under /var/tmp holds a file owned by the agent user (agent, or
+$TELMA_USER, whose group is taken to have the same name), a root-owned closed backups folder and a
+copy of her cron ledger (made by that user, the original opened read-only). It
 checks the read, a copy, a refused symlink, a refused running job and what is left behind, then
 removes the folder. No job runs and no live file is read but the ledger. Exit 0 when every check
 passed, 1 when one failed, 2 when it couldn't run.
@@ -36,13 +37,13 @@ LEDGER = deploy.LEDGER
 def host_script(name, request, local):
     """remote/<name> as root on the VPS (or here), the request on stdin."""
     code = (HERE / "remote" / name).read_text()
-    cmd = [sys.executable, "-I", "-c", code] if local else [*drift.SSH, drift.HOST, f"python3 -I -c {shlex.quote(code)}"]
+    cmd = [sys.executable, "-I", "-c", code] if local else [*drift.SSH_TO, f"python3 -I -c {shlex.quote(code)}"]
     return subprocess.run(cmd, input=json.dumps(request), capture_output=True, text=True)
 
 
 def agent_ids():
     """The agent user's uid and gid on the host."""
-    r = subprocess.run([*drift.SSH, drift.HOST, f"id -u {drift.USER}; id -g {drift.USER}"], capture_output=True, text=True)
+    r = subprocess.run([*drift.SSH_TO, f"id -u {drift.USER}; id -g {drift.USER}"], capture_output=True, text=True)
     if r.returncode:
         raise SystemExit(f"smoke-deploy: couldn't read the agent user's ids: {r.stderr.strip()[-300:]}")
     uid, gid = r.stdout.split()
@@ -97,7 +98,7 @@ def main():
                        as_agent=as_agent, files=[{"host": path, "data": base64.b64encode(new).decode(), "user": user,
                                                   "group": group, "perm": "755", "was": was}])
 
-        sh = [*(["bash", "-c"] if local else [*drift.SSH, drift.HOST])]
+        sh = [*(["bash", "-c"] if local else drift.SSH_TO)]
         backups = f"{root}{deploy.BACKUPS}"
         r = subprocess.run([*sh, f"test ! -e {shlex.quote(backups)} && echo absent"], capture_output=True, text=True)
         check("the backups folder doesn't exist yet", r.stdout.strip() == "absent", r.stdout + r.stderr)
@@ -115,7 +116,7 @@ def main():
         after = json.loads(r.stdout)[path]
         check("copy: new bytes, owner and mode as asked", base64.b64decode(after["data"]) == new and after["stat"] == f"{names} 755",
               after["stat"])
-        r = subprocess.run([*(["bash", "-c"] if local else [*drift.SSH, drift.HOST]), "find " + shlex.quote(root)
+        r = subprocess.run([*(["bash", "-c"] if local else drift.SSH_TO), "find " + shlex.quote(root)
                             + " -name '*.deploy-tmp' -o -path '*deploy-backups/smoke-1/*' -type f"], capture_output=True, text=True)
         check("copy: the old file kept in a backup, no temp file left",
               "smoke-1" in r.stdout and ".deploy-tmp" not in r.stdout, r.stdout)

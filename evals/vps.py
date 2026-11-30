@@ -13,6 +13,7 @@ _spec.loader.exec_module(drift)
 HOST, USER, HOME = drift.HOST, drift.USER, drift.HOME  # TELMA_HOST and TELMA_USER, read once there
 # A dropped connection fails in about two minutes instead of hanging the run.
 SSH = ["ssh", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4"]
+SSH_TO = [*SSH, "--", HOST]  # the host after `--`, so a value can never be read as an ssh option
 HERS = f"{HOME}/.hermes"
 # The eval's own Hermes home, outside hers. Her gateway serves every profile under ~/.hermes and
 # keeps each session's file-write claims after it ends, so trials run there refused later trials'
@@ -27,7 +28,7 @@ WORK = f"{EVAL}/work/brain"
 
 def vps(script, check=True):
     """Run a bash script on the host as the agent user, from stdin, so nothing needs quoting."""
-    r = subprocess.run([*SSH, HOST, f"su - {USER} -c 'bash -s'"], input="set -euo pipefail\n"
+    r = subprocess.run([*SSH_TO, f"su - {USER} -c 'bash -s'"], input="set -euo pipefail\n"
                        "export XDG_RUNTIME_DIR=/run/user/$(id -u)\n"
                        f"export HERMES_HOME={EVAL_HOME} HERMES_GATEWAY_LOCK_DIR={EVAL}/locks\n"
                        # The read-before-write guard checks paths on the host, where ~/brain

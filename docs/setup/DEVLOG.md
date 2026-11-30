@@ -5,8 +5,8 @@
 | Branch | Step | State |
 |---|---|---|
 | `docs/setup-plan` | 1 | merged |
-| `feat/setup-2-host-user-env` | 2 | code and tests done; the owner's drift check pending; merges after #121 |
-| `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | PR open (#121) |
+| `feat/setup-2-host-user-env` | 2 | code, tests and live checks done; PR to open |
+| `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | merged (#121) |
 
 ## 2026-11-27: design
 
@@ -96,8 +96,29 @@
   `TELMA_USER` or `TELMA_HOST` exits 2 instead of meaning the live default; a dangling link where an
   optional install goes counts as drift; the `hermes` line says how many installs it compared;
   `deploy.py` refuses another `TELMA_USER` while the manifest's `/home/` paths say `agent` (it goes
-  away with step 3a); `sync_profile.py`'s last check no longer trips on `/home/agent/brainstorm`.
-- Accepted, and for the owner to confirm: a missing bot install or `/opt/hermes-guard` is no longer
-  drift on the owner's host (the plan says "only where present"). The count in the `hermes` line is
-  the only trace. An opt-in flag would bring the old strictness back.
+  away with step 3a); `sync_profile.py` takes the home as an argument (its last check is main's prefix match again; see 2026-11-30).
+- Superseded 2026-11-30 (below): a missing bot install or `/opt/hermes-guard` is drift on the owner's
+  host again; `TELMA_SOLO=1` makes a Telma-only host compare her install alone.
 - The live `check-drift.py` ran twice and could not reach the host (ssh timed out). It is still pending.
+
+## 2026-11-30: step 2 reviewed again
+
+- The live `check-drift.py` ran clean on the rebased branch: 18 of 18 in sync, hermes ok across 3
+  installs, hooks ok, `deployed` at `bcd7732`.
+- `/code-review` and the adversarial tester ran again. The owner's calls: `TELMA_SOLO=1` replaces
+  "compared only where present", so a vanished bot install or guard is still drift on the owner's host.
+- Fixed from them: `deploy.py --deployed` skipped the refusal of another user, and `check-drift.py`
+  read `/home/agent` files for it. One `refuse_foreign_home` is now called from `check-drift.py`,
+  `deploy.py`, `--deployed` and the eval's `run.py`; `root` and `ticket-bay-bot` can't be the user; every
+  ssh call puts the host after `--`; a rejected value says which variable and what is allowed.
+- Not changed: the eval's prompt names `{HOME}/brain` while `SOUL.md` says `/home/agent/brain`, which
+  differs only for another user and step 3c fixes; the smoke test assumes the group is named like the
+  user, true for the user the guide creates; `sync_profile.py` has one caller, which passes all four
+  arguments.
+- On the local machine `test_sync_brain.py` fails (73) because macOS has no `timeout`; the two interrupt
+  tests in `test_deploy_adversarial2.py` fail under load and pass alone. Neither is from this change.
+- A second adversarial round found that `sync_profile.py`'s last guard had become exact (`brain` then
+  `/`, `:`, space or the end), so `/home/agent/brainstorm` and `brain.bak` passed it where main
+  refused them. The owner's call: restore main's prefix guard; the config rewrite keeps the exact
+  match. The eval's `run.py` refusal got its test (`evals/test_run_refusal.py`), and the README says
+  "every direct ssh call", since the two `rsync -e` calls don't take `--`.

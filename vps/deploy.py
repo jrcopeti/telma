@@ -66,7 +66,7 @@ def root():
 def remote(request):
     """remote/deploy_host.py as root on the host, or against DRIFT_HOST_ROOT, the request on stdin."""
     code = (HERE / "remote/deploy_host.py").read_text()
-    cmd = [sys.executable, "-I", "-c", code] if root() else [*drift.SSH, drift.HOST, f"python3 -I -c {shlex.quote(code)}"]
+    cmd = [sys.executable, "-I", "-c", code] if root() else [*drift.SSH_TO, f"python3 -I -c {shlex.quote(code)}"]
     return subprocess.run(cmd, input=json.dumps({**request, "root": root()}), capture_output=True, text=True)
 
 
@@ -216,10 +216,7 @@ def deploy(args):
     if args.skip_eval and not any(Path(p).name in EVAL_GATED for p in args.paths):
         raise Stop(f"--skip-eval covers only {', '.join(sorted(EVAL_GATED))}: the skills, the model and the "
                    "fallback order still need --eval-run")
-    stray = [r["host"] for r in rows.values() if r["host"].startswith("/home/")
-             and not r["host"].startswith(drift.HOME + "/")]
-    if stray:  # until the manifest's paths follow TELMA_USER (docs/setup/PLAN.md step 3), they'd write another user's files
-        raise Stop(f"TELMA_USER={drift.USER}, but {drift.MANIFEST} has host paths outside {drift.HOME}: {stray[0]}")
+    drift.refuse_foreign_home(rows.values())
     head = preflight()
 
     files = []
@@ -433,6 +430,7 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
 
 def deployed_now():
     """--deployed: re-check now, and with a yes move `deployed` to HEAD (main as pushed) if it is in sync."""
+    drift.refuse_foreign_home(drift.read_manifest())
     head = preflight()
     check = subprocess.run([sys.executable, str(HERE / "check-drift.py")], capture_output=True, text=True)
     print(check.stdout + check.stderr, end="")

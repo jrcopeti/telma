@@ -10,7 +10,7 @@ import subprocess
 from brain_copy import HERE, build_copy
 from eval_profile import MODEL
 from grade import PROTECTED, flat, grade, tripwire
-from vps import EVAL, HOME, HOST, PROFILE, SSH, USER, WORK, py, key_spend, remove_container, stop_gateway, vps
+from vps import EVAL, HOME, HOST, PROFILE, SSH, SSH_TO, USER, WORK, py, key_spend, remove_container, stop_gateway, vps
 
 TIMEOUT = 400  # outer, per turn
 # The brain-triage job's prompt, word for word.
@@ -149,7 +149,7 @@ def trial(task, k, pages, pinned, tmp, diffs):
         + "".join(f"mkdir -p {PROFILE}/{n} && rsync -a --delete {EVAL}/baseline/{n}/ {PROFILE}/{n}/\n" for n in ("memories", "skills")))
     # tar, not rsync: macOS rsync has no --chown, and the files must be agent's.
     pack = subprocess.Popen(["tar", "-C", str(local), "--no-mac-metadata", "-cf", "-", "."], stdout=subprocess.PIPE)
-    ssh = subprocess.Popen([*SSH, HOST, f"su - {USER} -c 'tar -C {WORK} -xf -'"], stdin=pack.stdout,
+    ssh = subprocess.Popen([*SSH_TO, f"su - {USER} -c 'tar -C {WORK} -xf -'"], stdin=pack.stdout,
                            stderr=subprocess.PIPE, text=True)
     pack.stdout.close()  # so tar gets SIGPIPE if ssh dies, instead of blocking
     _, err = ssh.communicate()

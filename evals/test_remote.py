@@ -46,9 +46,10 @@ class SyncProfileTest(Tmp):
         (self.hers / ".env").write_text("TERMINAL_DOCKER_VOLUMES=" + json.dumps(json.dumps(list(mounts))) + "\n")
         return bash(py("sync_profile.py", self.hers, self.prof, self.work, home))
 
-    def test_a_lookalike_folder_does_not_abort_the_sync(self):
-        r = self.sync(f"mounts:\n  - /home/agent/brainstorm\nhooks:\n  - {self.TRIPWIRE}\n  - {self.CRON}\n")
-        self.assertEqual(r.returncode, 0, r.stderr)
+    def test_a_config_line_naming_a_lookalike_of_her_brain_still_aborts_the_sync(self):
+        for line in ("/home/agent/brainstorm", "/home/agent/brain.bak"):  # main's guard: any prefix of her brain
+            r = self.sync(f"mounts:\n  - {line}\nhooks:\n  - {self.TRIPWIRE}\n  - {self.CRON}\n")
+            self.assertNotEqual(r.returncode, 0, f"{line} passed the guard")
 
     def test_another_agent_home_is_pointed_at_the_trial_folder_too(self):
         home = "/home/telma-test"

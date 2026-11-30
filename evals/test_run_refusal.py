@@ -1,0 +1,62 @@
+"""Round 3 on step 2: evals/run.py's refusal of another TELMA_USER. Every host call is stubbed to raise,
+so nothing here can reach a host."""
+import os
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+DRIVER = r'''
+import sys
+sys.path.insert(0, %r)
+import run
+class Touched(Exception): pass
+def boom(*a, **k): raise Touched("host call")
+run.check_clean = lambda: None
+run.pin_brain = lambda d, ref=None: "abc1234"
+run.strip_eval_notes = lambda d: []
+run.eval_leaks = lambda *a: []
+run.unhash = lambda *a: None
+run.check_tasks = lambda *a: None
+run.repo_soul = lambda: (None, None)
+run.drift_report = boom
+run.sync_profile = boom
+run.vps = boom
+try:
+    run.main(sys.argv[1:])
+except SystemExit as e:
+    print("EXIT", repr(e.code))
+except Touched:
+    print("TOUCHED")
+'''
+
+
+def drive(args, **env):
+    e = {k: v for k, v in os.environ.items() if not k.startswith(("TELMA_", "DRIFT_"))}
+    e.update(env)
+    return subprocess.run([sys.executable, "-B", "-c", DRIVER % str(HERE), *args], capture_output=True, text=True, env=e, cwd=HERE)
+
+
+class RunRefusal(unittest.TestCase):
+    def test_another_user_is_refused_before_any_host_call(self):
+        r = drive([], TELMA_USER="bob")
+        self.assertIn("EXIT", r.stdout, r.stdout + r.stderr)
+        self.assertNotIn("TOUCHED", r.stdout)
+
+    def test_owner_default_reaches_the_host_step(self):
+        r = drive([])
+        self.assertIn("TOUCHED", r.stdout, r.stdout + r.stderr)
+
+    def test_dry_run_is_not_refused(self):
+        r = drive(["--check"], TELMA_USER="bob")
+        self.assertNotIn("EXIT 'evals", r.stdout, r.stdout + r.stderr)
+
+    def test_solo_flag_alone_does_not_refuse_the_owner(self):
+        r = drive([], TELMA_SOLO="1")
+        self.assertIn("TOUCHED", r.stdout, r.stdout + r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

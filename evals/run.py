@@ -34,7 +34,7 @@ from brain_copy import NOTES_REF, check_tasks, eval_leaks, item_path, pin_brain,
 from eval_profile import drift_report, repo_soul, setup_stamp, soul_copy_problem, sync_profile  # noqa: E402
 from report import write as write_report  # noqa: E402
 from trial import trial  # noqa: E402
-from vps import PROFILE, WORK, remove_container, stop_gateway, vps  # noqa: E402
+from vps import PROFILE, WORK, drift as check_drift, remove_container, stop_gateway, vps  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -120,6 +120,10 @@ def main(argv=None):
             print(f"ok: skills and rules {brain_commit}, notes {NOTES_REF[:7]} less {len(stripped)} eval notes; "
                   f"all {len(full)} tasks fit" + (f", {len(tasks)} selected" if a.only else ""))
             return
+        try:  # the sync and the trials write to the host: not for another user until the manifest follows TELMA_USER
+            check_drift.refuse_foreign_home(check_drift.read_manifest())
+        except check_drift.Stop as e:
+            sys.exit(f"evals: {e}")
         started = True
         pages_file = HERE / "tasks/pages.json"
         pages = json.loads(pages_file.read_text()) if pages_file.exists() else {}

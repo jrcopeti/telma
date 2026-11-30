@@ -15,7 +15,7 @@ cfg = cfg.replace(f"command: /usr/bin/python3 -I {home}/.hermes/agent-hooks/exfi
 cfg = cfg.replace(f"command: /usr/bin/python3 -I {home}/.hermes/agent-hooks/cron-alert.py",
                   f"command: /usr/bin/env CRON_ALERT_NO_POST=1 CRON_ALERT_JOBS={prof / 'cron/jobs.json'}"
                   f" CRON_ALERT_STATE={state / 'cron-alert'} /usr/bin/python3 -I {home}/.hermes/agent-hooks/cron-alert.py")
-if re.search(r"^\s*- " + re.escape(f"{home}/brain") + r"(?=[/:\s]|$)", cfg, re.M) or "TRIPWIRE_NO_POST=1" not in cfg:
+if re.search(r"^\s*- " + re.escape(f"{home}/brain"), cfg, re.M) or "TRIPWIRE_NO_POST=1" not in cfg:
     sys.exit("config still points at her brain or the tripwire would post")
 if cfg.count("cron-alert.py") != cfg.count("CRON_ALERT_NO_POST=1"):
     sys.exit("the cron alert would post")

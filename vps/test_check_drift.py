@@ -277,7 +277,7 @@ class CheckDrift(unittest.TestCase):
 
 
 class OtherHost(unittest.TestCase):
-    """TELMA_USER names the agent user; a host with Telma alone has no bot install and no guard."""
+    """TELMA_USER names the agent user; TELMA_SOLO=1 says the host has Telma alone: no bot install, no guard."""
 
     def fake(self, **kw):
         tmp = tempfile.TemporaryDirectory()
@@ -286,22 +286,49 @@ class OtherHost(unittest.TestCase):
 
     def test_a_telma_only_host_under_another_user_is_in_sync(self):
         f = self.fake(user="telma-test", bot=False, guard=False)
-        s = f.run(TELMA_USER="telma-test")
+        s = f.run(TELMA_USER="telma-test", TELMA_SOLO="1")
         self.assertTrue(s["hermes"].startswith("ok"), f.out)
         self.assertEqual(s["vps/config.overrides.yaml"], "in sync", f.out)  # its .env came from /home/telma-test
         self.assertEqual(f.code, 0, f.out)
 
-    def test_the_default_user_is_agent_and_a_lone_install_is_enough(self):
+    def test_solo_makes_a_lone_install_enough(self):
         f = self.fake(bot=False, guard=False)
-        s = f.run()
+        s = f.run(TELMA_SOLO="1")
         self.assertTrue(s["hermes"].startswith("ok"), f.out)
         self.assertEqual(f.code, 0, f.out)
 
-    def test_a_present_optional_install_is_still_compared(self):
-        f = self.fake(guard=False)
+    def test_without_solo_a_missing_bot_install_or_guard_is_drift(self):
+        for kw in ({"bot": False}, {"guard": False}, {"bot": False, "guard": False}):
+            f = self.fake(**kw)
+            self.assertTrue(f.run()["hermes"].startswith("differs"), (kw, f.out))
+            self.assertEqual(f.code, 1, (kw, f.out))
+
+    def test_without_solo_a_second_install_on_another_commit_is_drift(self):
+        f = self.fake(guard=True)
         f.git("commit", "-q", "--allow-empty", "-m", "v2", cwd=f.host / "home/ticket-bay-bot/.hermes/hermes-agent")
         self.assertTrue(f.run()["hermes"].startswith("differs"), f.out)
         self.assertEqual(f.code, 1)
+
+    def test_solo_leaves_the_bots_install_and_the_guard_uncompared(self):
+        f = self.fake()
+        f.git("commit", "-q", "--allow-empty", "-m", "v2", cwd=f.host / "home/ticket-bay-bot/.hermes/hermes-agent")
+        s = f.run(TELMA_SOLO="1")
+        self.assertRegex(f.out, r"hermes +ok \w+ \(1 install\)")
+        self.assertEqual(f.code, 0, f.out)
+
+    def test_solo_is_0_or_1(self):
+        f = self.fake()
+        for value in ("", "yes", "2", "true"):
+            f.run(TELMA_SOLO=value)
+            self.assertEqual(f.code, 2, (value, f.out))
+            self.assertIn("TELMA_SOLO", f.out)
+
+    def test_root_and_the_bots_user_are_not_telmas(self):
+        f = self.fake()
+        for user in ("root", "ticket-bay-bot"):
+            f.run(TELMA_USER=user)
+            self.assertEqual(f.code, 2, (user, f.out))
+            self.assertIn("not Telma's own user", f.out)
 
     def test_the_wrong_user_finds_no_install_and_no_env(self):
         f = self.fake()
@@ -315,6 +342,7 @@ class OtherHost(unittest.TestCase):
             f.run(**env)
             self.assertEqual(f.code, 2, f.out)
             self.assertIn("isn't a plain name", f.out)
+            self.assertIn("TELMA_USER" if "TELMA_USER" in env else "TELMA_HOST", f.out)
 
     def test_an_empty_user_or_host_stops_instead_of_meaning_the_live_default(self):
         f = self.fake()
@@ -322,7 +350,7 @@ class OtherHost(unittest.TestCase):
             f.run(**env)
             self.assertEqual(f.code, 2, f.out)
 
-    def test_a_dangling_link_where_an_optional_install_goes_is_drift(self):
+    def test_a_dangling_link_where_an_install_goes_is_drift(self):
         f = self.fake()
         shutil.rmtree(f.host / "opt/hermes-guard")
         (f.host / "opt/hermes-guard").symlink_to("/nonexistent-target")
@@ -333,7 +361,7 @@ class OtherHost(unittest.TestCase):
         f.run()
         self.assertRegex(f.out, r"hermes +ok \w+ \(3 installs\)")
         f = self.fake(bot=False, guard=False)
-        f.run()
+        f.run(TELMA_SOLO="1")
         self.assertRegex(f.out, r"hermes +ok \w+ \(1 install\)")
 
     def test_deploy_refuses_another_user_while_the_manifest_says_agent(self):
@@ -346,6 +374,44 @@ class OtherHost(unittest.TestCase):
         r = subprocess.run(["python3", "-c", code, str(deploy), row], capture_output=True, text=True,
                            env={**os.environ, "TELMA_USER": "telma-test"})
         self.assertIn("outside /home/telma-test", r.stdout, r.stdout + r.stderr)
+
+    def _manifest_say_agent_refused(self, code, *args):
+        deploy = Path(SCRIPT).parent / "deploy.py"
+        return subprocess.run(["python3", "-c", code, str(deploy), *args], capture_output=True, text=True,
+                              env={**os.environ, "TELMA_USER": "telma-test"})
+
+    def test_deployed_refuses_another_user_before_it_checks_anything(self):
+        code = ("import importlib.util as u, subprocess, sys;s=u.spec_from_file_location('d', sys.argv[1]);"
+                "m=u.module_from_spec(s);s.loader.exec_module(m)\n"
+                "m.preflight=lambda: 'abcdef0'\nran=[]\n"
+                "m.subprocess.run=lambda *a, **k: ran.append(a)\n"
+                "try: m.deployed_now()\nexcept m.Stop as e: print('stop:', e)\nprint('ran', len(ran))")
+        r = self._manifest_say_agent_refused(code)
+        self.assertIn("outside /home/telma-test", r.stdout, r.stdout + r.stderr)
+        self.assertIn("ran 0", r.stdout)
+
+    def test_check_drift_itself_refuses_another_user_while_the_manifest_says_agent(self):
+        r = subprocess.run(["python3", SCRIPT], capture_output=True, text=True, cwd=Path(SCRIPT).parent.parent,
+                           env={**os.environ, "TELMA_USER": "telma-test", "DRIFT_HOST_ROOT": tempfile.mkdtemp()})
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("outside /home/telma-test", r.stderr)
+
+    def test_the_owners_manifest_passes_the_guard_for_the_default_user(self):
+        r = subprocess.run(["python3", "-c", "import importlib.util as u;s=u.spec_from_file_location('c','vps/check-drift.py');"
+                            "m=u.module_from_spec(s);s.loader.exec_module(m);m.refuse_foreign_home(m.read_manifest());print('ok')"],
+                           capture_output=True, text=True, cwd=Path(SCRIPT).parent.parent,
+                           env={k: v for k, v in os.environ.items() if k not in ("TELMA_USER", "TELMA_HOST", "TELMA_SOLO")})
+        self.assertEqual(r.stdout.strip(), "ok", r.stdout + r.stderr)
+
+    def test_every_ssh_call_puts_the_host_after_a_double_dash(self):
+        r = subprocess.run(["python3", "-c", "import importlib.util as u;s=u.spec_from_file_location('c','vps/check-drift.py');"
+                            "m=u.module_from_spec(s);s.loader.exec_module(m);print(*m.SSH_TO)"],
+                           capture_output=True, text=True, cwd=Path(SCRIPT).parent.parent,
+                           env={**os.environ, "TELMA_HOST": "box"})
+        self.assertTrue(r.stdout.strip().endswith("-- box"), r.stdout + r.stderr)
+        for name in ("vps/check-drift.py", "vps/deploy.py", "vps/smoke-deploy.py", "evals/vps.py", "evals/trial.py"):
+            text = (Path(SCRIPT).parent.parent / name).read_text()
+            self.assertNotRegex(text, r"\*(?:drift\.)?SSH,\s*(?:drift\.)?HOST", name)
 
 
 if __name__ == "__main__":

@@ -181,7 +181,36 @@ To move `deployed` without copying anything, for example after re-approving a ho
 brain skill into this folder, run `python3 vps/deploy.py --deployed`. It re-checks and, if every line
 is in sync, offers to move the tag to your current commit.
 
-To list past deploys: `git tag -l 'deploy/*' -n20`.
+To list past deploys: `git tag -l 'deploy/*' -n20` (`DEPLOY_TAGS=origin`), or
+`git for-each-ref refs/telma/deploy --format='%(refname:short) %(contents:subject)'` (`local`).
+
+### Where the record lives: `DEPLOY_TAGS`
+
+`DEPLOY_TAGS` is a required line in the private values file (`info/private-values` in the clone's git
+directory). Without it, or with any other value, `deploy.py` and `check-drift.py` stop.
+
+| Value | The two tags are | For |
+|---|---|---|
+| `origin` | the tags `deployed` and `deploy/<date>-<n>`, pushed to `origin` | the owner's clone and a private copy |
+| `local` | the refs `refs/telma/deployed` and `refs/telma/deploy/<date>-<n>`, in this clone only | a user's plain clone of `jrcopeti/telma` |
+
+A `local` clone never reads or pushes `origin`'s `deployed` or `deploy/*`, and a fetch of origin's tags
+cannot clash with its refs, which sit outside `refs/tags`. `check-drift.py` reads `deployed` from
+whichever place the setting names.
+
+### The host's copy of the record
+
+Each deploy also writes to `/var/lib/telma/<user>/deploys.jsonl` on the host, one JSON line per event:
+the deploy (commit, files, whether the eval was skipped), each tag once it is made (a declined tag is
+never written), and each move of `deployed`, `--deployed` included. The file is root's with mode 644
+and its folders are root's with mode 755, so the agent user can read the log but not change it.
+`deploy.py` creates them at the first deploy. A failed write is printed, with the line, and does not
+undo the copy.
+
+Every `deploy.py` run, `--deployed` too, first brings back the refs this clone lacks from that log: the
+deploy tags and `deployed`. Only a commit on `origin/main` comes back; a line naming another commit is
+refused and named. It runs before a tag is numbered, so a new clone or a new laptop never reuses a
+number. Each user has their own log, so two agents on one host stay apart.
 
 ## If something looks wrong
 

@@ -75,7 +75,7 @@ class Attack(unittest.TestCase):
 
     # A check that couldn't run is reported as drift (exit 1). REASONED: docstring maps 1 to "finds drift".
     def test_a_recheck_that_could_not_run_is_not_called_drift(self):
-        (self.f.repo / ".git/info/private-values").unlink()  # check-drift needs it; a.sh doesn't
+        (self.f.repo / ".git/info/private-values").write_text("DEPLOY_TAGS=origin\n")  # check-drift needs OWNER_NAME too; a.sh doesn't
         self.f.change({"vps/a.sh": "echo a2\n"})
         code = self.f.deploy("vps/a.sh", answers="y\n")
         self.assertIn("check-drift exited 2", self.f.out)

@@ -19,6 +19,12 @@ writes the check's summary into its results.
   line is in sync ([ADR 0007](../adr/0007-deploys-are-checked-against-the-repo.md)).
 - **Each deploy gets a `deploy/<date>-<n>` tag,** offered at a terminal after the owner's yes
   ([ADR 0007](../adr/0007-deploys-are-checked-against-the-repo.md)).
+- **Where the record lives is `DEPLOY_TAGS`,** required in the private values file: `origin` is today's
+  tags pushed to `origin`, `local` is `refs/telma/deployed` and `refs/telma/deploy/<date>-<n>` in the
+  clone, never read from or pushed to `origin`. The host keeps a root-owned copy, one JSON line per
+  event, in `/var/lib/telma/<user>/deploys.jsonl`, and each run brings back missing refs from it, only
+  on commits reachable from `origin/main` ([setup plan](../setup/PLAN.md), step 2b; the README's
+  "Where the record lives" has the detail).
 - **`deploy.py` copies only the paths it is given,** after a diff and a yes per file, to a backup,
   atomically, and only when no job of hers is running. It deploys only `main` as pushed.
 - **A job that starts between that check and the swap is accepted.** Closing the window would mean

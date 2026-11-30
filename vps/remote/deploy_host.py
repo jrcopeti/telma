@@ -9,6 +9,10 @@ the backup folder, asks her cron ledger as agent whether a job runs (running_job
 every file, and only then swaps them all in. A stop before the swap removes what it made: exit 4, or
 5 for a running job. Exit 6 when the swap itself failed part way. Prints the swapped paths as JSON.
 
+log: appends one JSON line to the deploy log (req["log_dir"], req["line"]) and readlog prints its
+lines. The log's folders and file are made here, as root: folders 755, file 644, so the agent user can
+read the record but not change it. A folder or file that isn't root's, or is a link, is refused (exit 4).
+
 Every path is walked from the root one folder at a time with O_NOFOLLOW, and every later step works
 on the folder already opened (dir_fd), so a symlink planted or swapped in at any point is never
 followed: her folders are writable by her, and this runs as root. The backups are root's, 0700.
@@ -244,4 +248,78 @@ def copy_files():
     print(json.dumps(done))
 
 
-{"read": read_files, "copy": copy_files}[req["action"]]()
+def log_dir_fd(create):
+    """An fd on the log folder, each part of its path walked without following a link. With `create`,
+    a missing part is made (755). The last two parts (/var/lib/telma and its user's folder) must be
+    this process's own (root's on the host) and closed to others' writes. Returns None when a part
+    is missing and `create` is off."""
+    names = [n for n in req["log_dir"].split("/") if n]
+    fd = os.open(R or "/", os.O_RDONLY | os.O_DIRECTORY)
+    for i, name in enumerate(names):
+        if create:
+            try:
+                os.mkdir(name, 0o755, dir_fd=fd)
+                os.chmod(name, 0o755, dir_fd=fd, follow_symlinks=False)  # whatever the umask
+            except FileExistsError:
+                pass
+        try:
+            nxt = os.open(name, DIR, dir_fd=fd)
+        except FileNotFoundError:
+            os.close(fd)
+            return None
+        except OSError as e:
+            os.close(fd)
+            raise Unsafe("%s: %s is a link or not a folder (%s)" % (req["log_dir"], name, e.strerror))
+        os.close(fd)
+        fd = nxt
+        s = os.fstat(fd)
+        if i >= len(names) - 2 and (s.st_uid != os.geteuid() or s.st_mode & 0o022):
+            os.close(fd)
+            raise Unsafe("%s is not root's, or others can write to it (%s)" % (name, describe(s)))
+    return fd
+
+
+def open_log(dfd, flags):
+    try:
+        fd = os.open("deploys.jsonl", flags | os.O_NOFOLLOW, 0o644, dir_fd=dfd)
+    except FileNotFoundError:
+        return None
+    except OSError as e:
+        raise Unsafe("deploys.jsonl isn't a plain file (%s)" % e.strerror)
+    s = os.fstat(fd)
+    if not st.S_ISREG(s.st_mode) or s.st_uid != os.geteuid() or s.st_mode & 0o022:
+        os.close(fd)
+        raise Unsafe("deploys.jsonl is not a plain file of root's that others can't write (%s)" % describe(s))
+    return fd
+
+
+def log_append():
+    try:
+        dfd = log_dir_fd(True)
+        fd = open_log(dfd, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+        os.fchmod(fd, 0o644)
+        with os.fdopen(fd, "ab") as out:
+            out.write((json.dumps(req["line"]) + "\n").encode())
+            out.flush()
+            os.fsync(out.fileno())
+    except Unsafe as e:
+        stop(4, str(e))
+    except OSError as e:
+        stop(4, "%s: %s" % (type(e).__name__, e))
+    print("{}")
+
+
+def log_read():
+    try:
+        dfd = log_dir_fd(False)
+        fd = open_log(dfd, os.O_RDONLY) if dfd is not None else None
+    except Unsafe as e:
+        stop(4, str(e))
+    text = ""
+    if fd is not None:
+        with os.fdopen(fd, "rb") as f:
+            text = f.read().decode(errors="replace")
+    print(json.dumps({"lines": text.splitlines()}))
+
+
+{"read": read_files, "copy": copy_files, "log": log_append, "readlog": log_read}[req["action"]]()

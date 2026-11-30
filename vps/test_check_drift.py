@@ -23,7 +23,7 @@ JOBS = {"job-a": {"schedule": "every 15m", "script": "a.sh", "interpreter": "/us
 class Fake:
     """A repo with every manifest mode, and a host folder that matches it."""
 
-    def __init__(self, tmp, user="agent", bot=True, guard=True):
+    def __init__(self, tmp, user="agent", bot=True, guard=True, tags="origin"):
         self.user = user
         self.repo, self.host, self.bin = tmp / "repo", tmp / "host", tmp / "bin"
         self.git("init", "-q", str(self.repo), cwd=tmp)
@@ -45,7 +45,7 @@ class Fake:
                 f"vps/config.overrides.yaml  /h/config.yaml  subset  {OWNER}  600  restart-gateway",
                 f"vps/jobs.overrides.yaml  /h/jobs.json  jobs  {OWNER}  600  none",
                 f"vps/skills/  /h/skills/  tree  {OWNER}  -  none", ""])})
-        (self.repo / ".git/info/private-values").write_text("OWNER_NAME=Ana\n")
+        (self.repo / ".git/info/private-values").write_text(f"OWNER_NAME=Ana\nDEPLOY_TAGS={tags}\n")
         self.commit()
         self.write_host("/h/a.sh", "echo a\n", 0o755)
         self.write_host("/h/SOUL.md", "You keep Ana's brain.\n")

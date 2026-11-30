@@ -6,6 +6,7 @@
 |---|---|---|
 | `docs/setup-plan` | 1 | merged |
 | `feat/setup-2-host-user-env` | 2 | code, tests and live checks done; PR to open |
+| `feat/setup-2b-deploy-tags` | 2b | code and tests done; PR to open |
 | `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | merged (#121) |
 
 ## 2026-11-27: design
@@ -122,3 +123,21 @@
   refused them. The owner's call: restore main's prefix guard; the config rewrite keeps the exact
   match. The eval's `run.py` refusal got its test (`evals/test_run_refusal.py`), and the README says
   "every direct ssh call", since the two `rsync -e` calls don't take `--`.
+
+## 2026-12-01: step 2b, code
+
+- `DEPLOY_TAGS` is read from `info/private-values` through `drift.deploy_tags()` and `drift.ref()`, so
+  `check-drift.py` and `deploy.py` share it; both stop without it. The private values file is now
+  read on every check, not only when a redacted file needs it.
+- `local` keeps the record in `refs/telma/`. The deploy tag is an annotated tag object made with
+  `git mktag` and `update-ref`, so it carries the same message as an `origin` tag; `deployed` is a plain
+  ref. A `local` run fetches `main` with `--no-tags`, so no tag of origin's comes in beside it.
+- `deploy_host.py` got two actions, `log` and `readlog`. The folders are made 755 by root and the file
+  644; the last two folders and the file must be the process's own and closed to others' writes, and a
+  link anywhere on the path stops the run.
+- Lines: `deploy` (after the copy), `tag` (once made), `deployed` (each move). A failed write is
+  printed with its line and does not undo the copy. A run restores from `tag` and `deployed` lines
+  only, and only for commits on `origin/main`; `origin` mode restores locally and never pushes, and
+  skips a tag origin already has.
+- Not done: nothing was run against the live host, and the owner's values file has no
+  `DEPLOY_TAGS=origin` yet. Until it has, the owner's `check-drift.py` and `deploy.py` stop.

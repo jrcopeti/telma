@@ -41,10 +41,25 @@ class SyncProfileTest(Tmp):
         (self.hers / "SOUL.md").write_text("soul\n")
         (self.prof / ".env").write_text("OPENROUTER_API_KEY=k\nTERMINAL_DOCKER_VOLUMES=old\n")
 
-    def sync(self, config, mounts=("/home/agent/brain:/home/agent/brain",)):
+    def sync(self, config, mounts=("/home/agent/brain:/home/agent/brain",), home="/home/agent"):
         (self.hers / "config.yaml").write_text(config)
         (self.hers / ".env").write_text("TERMINAL_DOCKER_VOLUMES=" + json.dumps(json.dumps(list(mounts))) + "\n")
-        return bash(py("sync_profile.py", self.hers, self.prof, self.work))
+        return bash(py("sync_profile.py", self.hers, self.prof, self.work, home))
+
+    def test_a_config_line_naming_a_lookalike_of_her_brain_still_aborts_the_sync(self):
+        for line in ("/home/agent/brainstorm", "/home/agent/brain.bak"):  # main's guard: any prefix of her brain
+            r = self.sync(f"mounts:\n  - {line}\nhooks:\n  - {self.TRIPWIRE}\n  - {self.CRON}\n")
+            self.assertNotEqual(r.returncode, 0, f"{line} passed the guard")
+
+    def test_another_agent_home_is_pointed_at_the_trial_folder_too(self):
+        home = "/home/telma-test"
+        r = self.sync(f"mounts:\n  - {home}/brain/notes\nhooks:\n  - {self.TRIPWIRE.replace('/home/agent', home)}\n"
+                      f"  - {self.CRON.replace('/home/agent', home)}\n", mounts=(f"{home}/brain:{home}/brain",), home=home)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        cfg = (self.prof / "config.yaml").read_text()
+        self.assertNotIn(f"{home}/brain", cfg)
+        self.assertIn("TRIPWIRE_NO_POST=1", cfg)
+        self.assertEqual(cfg.count("CRON_ALERT_NO_POST=1"), 1)
 
     def test_points_the_profile_at_the_trial_folder_with_the_hooks_silenced(self):
         r = self.sync(f"mounts:\n  - /home/agent/brain/notes\nhooks:\n  - {self.TRIPWIRE}\n  - {self.CRON}\n")

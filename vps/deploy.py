@@ -45,9 +45,9 @@ COPIED = {"exact", "redacted"}
 # first. The skills and the config aren't copied here, but their lines are gated all the same.
 EVAL_GATED = {"SOUL.md"}  # by file name; the tree line and the keys below are gated too
 EVAL_KEYS = {"model", "fallback_providers"}
-BACKUPS = "/home/agent/.hermes/deploy-backups"
-LEDGER = "/home/agent/.hermes/cron/executions.db"
-RESTART = "sudo systemctl --user -M agent@ restart hermes-gateway"
+BACKUPS = f"{drift.HOME}/.hermes/deploy-backups"
+LEDGER = f"{drift.HOME}/.hermes/cron/executions.db"
+RESTART = f"sudo systemctl --user -M {drift.USER}@ restart hermes-gateway"
 AFTER = {
     "new-chat": "takes effect in her next chat; a chat already open keeps the old one",
     "rebuild-sandbox": "rebuild the sandbox image (config's terminal.docker_image) as agent; containers "
@@ -66,7 +66,7 @@ def root():
 def remote(request):
     """remote/deploy_host.py as root on the host, or against DRIFT_HOST_ROOT, the request on stdin."""
     code = (HERE / "remote/deploy_host.py").read_text()
-    cmd = [sys.executable, "-I", "-c", code] if root() else [*drift.SSH, drift.HOST, f"python3 -I -c {shlex.quote(code)}"]
+    cmd = [sys.executable, "-I", "-c", code] if root() else [*drift.SSH_TO, f"python3 -I -c {shlex.quote(code)}"]
     return subprocess.run(cmd, input=json.dumps({**request, "root": root()}), capture_output=True, text=True)
 
 
@@ -216,6 +216,7 @@ def deploy(args):
     if args.skip_eval and not any(Path(p).name in EVAL_GATED for p in args.paths):
         raise Stop(f"--skip-eval covers only {', '.join(sorted(EVAL_GATED))}: the skills, the model and the "
                    "fallback order still need --eval-run")
+    drift.refuse_foreign_home(rows.values())
     head = preflight()
 
     files = []
@@ -304,7 +305,7 @@ def deploy(args):
     try:
         r = remote({"action": "copy", "backups": BACKUPS, "stamp": stamp, "files": files_req, "ledger": LEDGER,
                     "running_code": (HERE / "remote/running_jobs.py").read_text(),
-                    "as_agent": ["bash", "-c"] if root() else ["su", "-", "agent", "-c"]})
+                    "as_agent": ["bash", "-c"] if root() else ["su", "-", drift.USER, "-c"]})
     except KeyboardInterrupt:
         r = None
     if r is not None and r.returncode in (4, 5):
@@ -429,6 +430,7 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
 
 def deployed_now():
     """--deployed: re-check now, and with a yes move `deployed` to HEAD (main as pushed) if it is in sync."""
+    drift.refuse_foreign_home(drift.read_manifest())
     head = preflight()
     check = subprocess.run([sys.executable, str(HERE / "check-drift.py")], capture_output=True, text=True)
     print(check.stdout + check.stderr, end="")

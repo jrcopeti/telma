@@ -2,11 +2,12 @@
 """A smoke test of deploy.py's host side: the real remote/deploy_host.py and running_jobs.py, run the
 way a deploy runs them, against a scratch folder, never her live files.
 
-python3 vps/smoke-deploy.py           over ssh to the VPS as root, `su - agent` for the ledger read
+python3 vps/smoke-deploy.py           over ssh to the host as root, `su - $TELMA_USER` for the ledger read
 python3 vps/smoke-deploy.py --local   a rehearsal on this machine, as the current user
 
-A scratch folder deploy-smoke-<time> under /var/tmp holds a file owned by agent, a root-owned closed
-backups folder and a copy of her cron ledger (made by `agent`, the original opened read-only). It
+A scratch folder deploy-smoke-<time> under /var/tmp holds a file owned by the agent user (agent, or
+$TELMA_USER, whose group is taken to have the same name), a root-owned closed backups folder and a
+copy of her cron ledger (made by that user, the original opened read-only). It
 checks the read, a copy, a refused symlink, a refused running job and what is left behind, then
 removes the folder. No job runs and no live file is read but the ledger. Exit 0 when every check
 passed, 1 when one failed, 2 when it couldn't run.
@@ -36,15 +37,15 @@ LEDGER = deploy.LEDGER
 def host_script(name, request, local):
     """remote/<name> as root on the VPS (or here), the request on stdin."""
     code = (HERE / "remote" / name).read_text()
-    cmd = [sys.executable, "-I", "-c", code] if local else [*drift.SSH, drift.HOST, f"python3 -I -c {shlex.quote(code)}"]
+    cmd = [sys.executable, "-I", "-c", code] if local else [*drift.SSH_TO, f"python3 -I -c {shlex.quote(code)}"]
     return subprocess.run(cmd, input=json.dumps(request), capture_output=True, text=True)
 
 
 def agent_ids():
-    """agent's uid and gid on the VPS."""
-    r = subprocess.run([*drift.SSH, drift.HOST, "id -u agent; id -g agent"], capture_output=True, text=True)
+    """The agent user's uid and gid on the host."""
+    r = subprocess.run([*drift.SSH_TO, f"id -u {drift.USER}; id -g {drift.USER}"], capture_output=True, text=True)
     if r.returncode:
-        raise SystemExit(f"smoke-deploy: couldn't read agent's ids: {r.stderr.strip()[-300:]}")
+        raise SystemExit(f"smoke-deploy: couldn't read the agent user's ids: {r.stderr.strip()[-300:]}")
     uid, gid = r.stdout.split()
     return int(uid), int(gid)
 
@@ -55,9 +56,9 @@ def main():
     local = parser.parse_args().local
     parent = tempfile.mkdtemp(prefix="deploy-smoke-parent-") if local else "/var/tmp"
     root = f"{parent}/deploy-smoke-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
-    names = "%s:%s" % (pwd.getpwuid(os.getuid()).pw_name, grp.getgrgid(os.getgid()).gr_name) if local else "agent:agent"
+    names = "%s:%s" % (pwd.getpwuid(os.getuid()).pw_name, grp.getgrgid(os.getgid()).gr_name) if local else f"{drift.USER}:{drift.USER}"
     src = f"{parent}/source-ledger.db" if local else LEDGER
-    as_agent = ["bash", "-c"] if local else ["su", "-", "agent", "-c"]
+    as_agent = ["bash", "-c"] if local else ["su", "-", drift.USER, "-c"]
     ids = (os.getuid(), os.getgid()) if local else agent_ids()
     failed = []
 
@@ -67,7 +68,7 @@ def main():
             failed.append(what)
 
     def request(**kw):
-        return {"root": root, "parent": parent, **kw}
+        return {"root": root, "parent": parent, "home": drift.HOME, **kw}
 
     if local:
         import sqlite3
@@ -84,7 +85,7 @@ def main():
         login = json.loads(r.stdout.splitlines()[-1])["login_output"]
         check("her cron ledger copied as agent (no job running in the copy)", login.splitlines()[-1:] == ["0"], login)
 
-        path = "/home/agent/smoke/a.sh"
+        path = f"{drift.HOME}/smoke/a.sh"
         new = b"new\n"
         r = host_script("deploy_host.py", request(action="read", files=[path]), local)
         got = json.loads(r.stdout)[path] if r.returncode == 0 else None
@@ -92,13 +93,13 @@ def main():
               and base64.b64decode(got["data"]) == b"old\n", r.stderr.strip()[-300:] or str(got))
         was = got and got["sha"]
         user, group = names.split(":")
-        copy = request(action="copy", backups="/home/agent/.hermes/deploy-backups",
+        copy = request(action="copy", backups=deploy.BACKUPS,
                        stamp="smoke-1", ledger=LEDGER, running_code=(HERE / "remote/running_jobs.py").read_text(),
                        as_agent=as_agent, files=[{"host": path, "data": base64.b64encode(new).decode(), "user": user,
                                                   "group": group, "perm": "755", "was": was}])
 
-        sh = [*(["bash", "-c"] if local else [*drift.SSH, drift.HOST])]
-        backups = f"{root}/home/agent/.hermes/deploy-backups"
+        sh = [*(["bash", "-c"] if local else drift.SSH_TO)]
+        backups = f"{root}{deploy.BACKUPS}"
         r = subprocess.run([*sh, f"test ! -e {shlex.quote(backups)} && echo absent"], capture_output=True, text=True)
         check("the backups folder doesn't exist yet", r.stdout.strip() == "absent", r.stdout + r.stderr)
         r = host_script("deploy_host.py", copy, local)
@@ -115,7 +116,7 @@ def main():
         after = json.loads(r.stdout)[path]
         check("copy: new bytes, owner and mode as asked", base64.b64decode(after["data"]) == new and after["stat"] == f"{names} 755",
               after["stat"])
-        r = subprocess.run([*(["bash", "-c"] if local else [*drift.SSH, drift.HOST]), "find " + shlex.quote(root)
+        r = subprocess.run([*(["bash", "-c"] if local else drift.SSH_TO), "find " + shlex.quote(root)
                             + " -name '*.deploy-tmp' -o -path '*deploy-backups/smoke-1/*' -type f"], capture_output=True, text=True)
         check("copy: the old file kept in a backup, no temp file left",
               "smoke-1" in r.stdout and ".deploy-tmp" not in r.stdout, r.stdout)

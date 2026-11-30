@@ -19,7 +19,7 @@ import sys
 
 req = json.loads(sys.stdin.read())
 R = req["root"]
-HOME = R + "/home/agent"
+HOME = R + req["home"]
 
 
 def own(path, mode):
@@ -30,7 +30,7 @@ def own(path, mode):
 
 def setup():
     os.mkdir(R, 0o755)  # new, or setup stops: a name that exists already isn't trusted
-    os.makedirs(R + "/home/agent/.hermes/cron")
+    os.makedirs(HOME + "/.hermes/cron")
     os.makedirs(HOME + "/smoke")
     for d in (R + "/home", HOME, HOME + "/.hermes"):
         os.chmod(d, 0o755)

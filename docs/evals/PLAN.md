@@ -16,6 +16,8 @@ change that makes a task newly fail.
 ## Rules
 
 - Every run needs the owner's yes, every time: a trial is a real Hermes run on the VPS.
+- The eval runs on `agents-vps` as `agent`. For another host or user, set `TELMA_HOST` and `TELMA_USER`
+  (read once in `vps/check-drift.py`); the eval's folders follow the user's home.
 - A change to `SOUL.md` is tested with `python3 evals/run.py --repo-soul` (after committing it).
   The run copies the repo's `vps/hermes/SOUL.md`, filled in the way `deploy.py` fills it, into the
   eval profile over her live one, and stamps `soul_source: repo`, `repo_soul_sha` and the eval

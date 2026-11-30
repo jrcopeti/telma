@@ -6,7 +6,9 @@ One line per file in deploy.manifest (path, status, owner:group, mode, short has
 then the Hermes lockstep and `hermes hooks doctor`. The doctor runs each hook once on a test payload,
 so cron-alert posts one `test-session` alert per check. Exit 0 when everything is in sync and ok,
 1 on drift, 2 when the check can't run. DRIFT_HOST_ROOT=<folder> reads a fake host from that folder
-instead of the VPS (the tests).
+instead of the VPS (the tests). TELMA_HOST (default agents-vps) and TELMA_USER (default agent) name
+the host and the agent user; deploy.py, smoke-deploy.py and evals/ read them from here. TELMA_SOLO=1
+says the host has Telma alone: only her Hermes install is compared, not the bot's or /opt/hermes-guard.
 """
 import hashlib
 import json
@@ -24,13 +26,32 @@ except ImportError:
 
 REPO = Path(__file__).resolve().parent.parent
 MANIFEST = "vps/deploy.manifest"
-HOST = "agents-vps"
+
+
+def setting(name, default, shape, want="a plain name"):
+    """An environment value that ends up in an ssh or su command line: its shape or it stops."""
+    value = os.environ.get(name, default)  # set but empty is refused, like DRIFT_HOST_ROOT: never the live default
+    if not re.fullmatch(shape, value):
+        print(f"check-drift: {name}={value!r} isn't {want}; set it to one, or unset it for the default", file=sys.stderr)
+        sys.exit(2)
+    return value
+
+
+HOST = setting("TELMA_HOST", "agents-vps", r"[A-Za-z0-9_][A-Za-z0-9_.@-]*")
+USER = setting("TELMA_USER", "agent", r"[a-z_][a-z0-9_-]*")
+if USER in ("root", "ticket-bay-bot"):  # the two accounts that must never be taken for Telma's; refuse_foreign_home and the guide's Step 1 cover the rest
+    print(f"check-drift: TELMA_USER={USER} is not Telma's own user", file=sys.stderr)
+    sys.exit(2)
+SOLO = setting("TELMA_SOLO", "0", r"[01]", "0 or 1") == "1"  # 1: a host with Telma alone, no bot install and no guard
+HOME = f"/home/{USER}"
 SSH = ["ssh", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=4"]
+SSH_TO = [*SSH, "--", HOST]  # the host after `--`, so a value can never be read as an ssh option
 TAG = "deployed"
 MODES = {"exact", "redacted", "subset", "jobs", "tree"}
 TREE_SKIP = {"README.md", "LICENSE"}  # the template's credit, not deployed
-INSTALLS = ["/home/agent/.hermes/hermes-agent", "/home/ticket-bay-bot/.hermes/hermes-agent", "/opt/hermes-guard"]
-ENV_FILE = "/home/agent/.hermes/.env"
+# Every Hermes install must be on one commit. A host with Telma alone (TELMA_SOLO=1) has only her own.
+INSTALLS = [f"{HOME}/.hermes/hermes-agent"] + ([] if SOLO else ["/home/ticket-bay-bot/.hermes/hermes-agent", "/opt/hermes-guard"])
+ENV_FILE = f"{HOME}/.hermes/.env"
 PLACEHOLDER = re.compile(r"\{\{([A-Z_]+)\}\}")
 
 # Runs on the host (or against DRIFT_HOST_ROOT) and prints one JSON object: stat and hashes only,
@@ -254,13 +275,14 @@ def collect(request):
     root = os.environ.get("DRIFT_HOST_ROOT")
     if root == "":
         raise Stop("DRIFT_HOST_ROOT is set but empty: a fake host folder, or unset for the VPS")
-    request = {**request, "root": root or "", "installs": INSTALLS, "env_file": ENV_FILE,
-               "as_agent": ["bash", "-c"] if root else ["su", "-", "agent", "-c"]}
+    request = {**request, "root": root or "", "installs": INSTALLS,
+               "env_file": ENV_FILE,
+               "as_agent": ["bash", "-c"] if root else ["su", "-", USER, "-c"]}
     arg = json.dumps(request)
     if root:
         cmd = [sys.executable, "-I", "-c", COLLECT, arg]
     else:
-        cmd = [*SSH, HOST, f"python3 -I - {shlex.quote(arg)}"]
+        cmd = [*SSH_TO, f"python3 -I - {shlex.quote(arg)}"]
     r = subprocess.run(cmd, input=None if root else COLLECT, capture_output=True, text=True)
     if r.returncode:
         raise Stop(f"reading the host failed ({r.returncode}): {r.stderr.strip()[-500:]}")
@@ -270,10 +292,19 @@ def collect(request):
         raise Stop("the host's reply isn't the collector's JSON (a login script printing to stdout?)")
 
 
+def refuse_foreign_home(rows):
+    """Until the manifest's host paths follow TELMA_USER (docs/setup/PLAN.md step 3), another user would
+    be compared against, and written over, the paths of /home/agent."""
+    stray = [r["host"] for r in rows if r["host"].startswith("/home/") and not r["host"].startswith(HOME + "/")]
+    if stray:
+        raise Stop(f"TELMA_USER={USER}, but {MANIFEST} has host paths outside {HOME}: {stray[0]}")
+
+
 def check():
     if yaml is None:
         raise Stop("PyYAML is missing: pip install pyyaml")
     rows = read_manifest()
+    refuse_foreign_home(rows)
     values = private_values() if any(r["mode"] == "redacted" for r in rows) else {}
     repo = Repo()
 
@@ -379,7 +410,7 @@ def check():
 
     commits = host["commits"]
     if None not in commits.values() and len(set(commits.values())) == 1:
-        hermes = f"ok {next(iter(commits.values()))[:12]}"
+        hermes = f"ok {next(iter(commits.values()))[:12]} ({len(commits)} install{'s' * (len(commits) > 1)})"
     else:
         hermes = "differs: " + ", ".join(f"{d} {(c or 'unreadable')[:12]}" for d, c in commits.items())
     doctor = host["doctor"]

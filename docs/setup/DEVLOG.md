@@ -5,7 +5,7 @@
 | Branch | Step | State |
 |---|---|---|
 | `docs/setup-plan` | 1 | merged |
-| `feat/setup-2-host-user-env` | 2 | code, tests and live checks done; PR to open |
+| `feat/setup-2-host-user-env` | 2 | merged (#122) |
 | `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | merged (#121) |
 
 ## 2026-11-27: design
@@ -122,3 +122,12 @@
   refused them. The owner's call: restore main's prefix guard; the config rewrite keeps the exact
   match. The eval's `run.py` refusal got its test (`evals/test_run_refusal.py`), and the README says
   "every direct ssh call", since the two `rsync -e` calls don't take `--`.
+
+## 2026-12-01: step 2 merged
+
+- #122 merged, just after midnight local time. The owner ran `deploy.py vps/cron-alert.py` from `main`
+  afterwards: `already in sync`, nothing deployed. That reads the live file over ssh through the new
+  settings and copies nothing, so a real copy through `deploy.py` has not run on the host; only
+  `smoke-deploy.py` has run the copy's host side.
+- Step 2b is next. It needs the owner's yes to add `DEPLOY_TAGS=origin` to the values file and to create
+  `/var/lib/telma/` on the host; not given yet.

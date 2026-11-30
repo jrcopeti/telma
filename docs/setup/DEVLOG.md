@@ -5,7 +5,8 @@
 | Branch | Step | State |
 |---|---|---|
 | `docs/setup-plan` | 1 | merged |
-| `docs/setup-plan-no-fork` | plan change: no fork, step 2b | PR to open |
+| `feat/setup-2-host-user-env` | 2 | code and tests done; the owner's drift check pending; merges after #121 |
+| `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | PR open (#121) |
 
 ## 2026-11-27: design
 
@@ -54,4 +55,28 @@
   so the checks refuse one for `agent` on `agents-vps`; model IDs hold colons, so the key ends at
   the first one; the private copy pushes only `main` and updates from `upstream`; the log's folders
   are root's too, and refs come back only on commits reachable from `origin/main`.
-- Added step 2b; steps 3a, 3b, 7 and 9 changed. Step 2's branch needs no change and merges after this.
+- Added step 2b; steps 3a, 3b, 7 and 9 changed (now 9 and 11). Step 2's branch needs no change and merges after this.
+- The owner wants the guide to reach people who use agents but don't write code. Asked whether the
+  no-fork design is enough: it removes a GitHub step, but a server, a deploy key, a Discord bot and
+  a per-file deploy that asks the user to read diffs remain. Two audiences were weighed: people who
+  use a coding agent but don't write code (reachable with this design) and people who never open a
+  terminal (a different product). The owner chose the first.
+- Added for that reader: Step 0 asks Mac or server, with no default (the owner's call, over making
+  Lima the default); users follow releases the owner cuts; `deploy.py --update` with one yes;
+  `setup/verify.py` in plain words; screenshots for the Discord and GitHub stops. Steps 7 and 8 are
+  new; the old 7, 8 and 9 became 9, 10 and 11.
+- `/code-review` on that change found twelve gaps, all fixed: updating is only `deploy.py --update`
+  (no `git pull`); the install starts from the newest release, and `--update` offers only a release
+  after the deployed commit; a private copy updates by hand with a yes per file; the model refusal
+  is keyed on the clone that pushes tags to `jrcopeti/telma`, since `agent` and `agents-vps` are
+  every user's defaults; `PLACEHOLDER` must allow digits for `FALLBACK_1`; refs are restored before
+  a deploy is numbered; and wording left over from the fork.
+- A third `/code-review` found thirteen more. The owner's calls: a user's update takes the
+  release's eval record (AGENTS.md's eval rule covers the owner's Telma; it says so in step 7); a
+  user's own chain is applied with the untested warning, past the eval gate; a release may contain
+  a skipped eval, named in its notes; `DEPLOY_TAGS` is required, so a new clone of the owner's can't
+  quietly stop pushing or start taking model values. The rest went into the steps: `--update`
+  applies config keys, jobs and brain skills too; fetches take only `release/*`; the host log has
+  tag and `deployed` lines; YAML placeholders are quoted; `origin`'s URL forms are matched.
+- Three reviews found 9, 12 and 13 issues, more as the plan got more detailed. The owner shipped
+  after the third; each step's own review checks the details against code.

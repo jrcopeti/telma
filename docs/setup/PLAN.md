@@ -2,13 +2,20 @@
 
 **Goal:** a user hands `setup/SETUP.md` to their coding agent (Claude Code, Codex, Cursor), which sets
 up their own Telma on their own host, keeping their own brain, and stops at each ☝️ step where it
-needs them. The user clones the repo; no fork and no GitHub repo of their own. The guide follows
-the m8 guide: a Doctor Agent brief, Step 0 decisions with defaults, a **Done when** check per step,
+needs them. The user clones the repo; no fork and no copy of it of their own (their brain is
+their one GitHub repo). The guide follows the m8 guide: a Doctor Agent brief, Step 0 decisions with
+a default where there is one, a **Done when** check per step,
 ☝️ stops, secrets typed only in the user's own terminal, and a Traps section.
+
+**Reader:** someone who uses a coding agent but doesn't write code (owner, 2026-11-30). The agent
+does the technical work; the guide's words, its ☝️ stops, Verify and updates are written for a
+reader who can't read a diff. People who never open a terminal are out of scope for now: they need
+a one-click install and a hosted brain, a different product.
 
 **Done when:** a fresh agent with no context from this work has run `setup/SETUP.md` end to end as a
 new user on the VPS, Verify passes (with `check-drift.py` clean), the README's Quick Start links the
-guide, and the guide carries a "Last verified" date.
+guide, its ☝️ stops for Discord and GitHub have screenshots, and the guide carries a "Last
+verified" date.
 
 **Status:** step 2 in progress; the plan dropped the fork on 2026-11-30. The history is in the
 [devlog](DEVLOG.md).
@@ -17,19 +24,24 @@ guide, and the guide carries a "Last verified" date.
 
 - **The user gets their own Telma** with their own brain, Discord server and OpenRouter key; Telma
   only, no ticket-bay-bot and no shared host (owner, 2026-11-27).
-- **Three targets, and only Step 1 forks:** a VPS (the default), a Lima VM on a Mac, or a Linux box.
+- **Three targets, and only Step 1 differs:** a VPS, a Lima VM on a Mac, or a Linux box. There is no
+  default: Step 0 asks the user whether Telma runs on their Mac or on a rented server, in plain
+  words (a Mac: no server to rent, but Telma sleeps when the Mac does; a server: always on, a
+  monthly bill, ssh). A Linux box is offered to a user who says they have one (owner, 2026-11-30).
   After Step 1 every step is the same, run through the access Step 0 chose (`ssh`, `limactl shell`
   with scripts on stdin, or local `sudo -iu`). Windows/WSL 2 is one line, untested; Hermes straight
   on macOS is out (no systemd or rootless Docker).
 - **`vps/` stays the single source** of every file the setup installs. `setup/` holds only the
   guide, `check-brain.py` and `answers.example`.
-- **Five values are filled in on copy and on check:** `{{OWNER_NAME}}`, `{{AGENT_NAME}}` (default
-  `Telma`), `{{USER}}` and `{{HOME}}` (default `agent`, `/home/agent`), and `{{TIMEZONE}}`. They come
-  from the private values file in the clone's git directory, which also holds the optional model
-  values and `DEPLOY_TAGS`. Files are byte-for-byte the tested ones
+- **The private values file** in the clone's git directory holds: `OWNER_NAME`, `AGENT_NAME`
+  (default `Telma`), `USER` and `HOME` (default `agent`, `/home/agent`) and `TIMEZONE`, filled in as
+  `{{…}}` on copy and on check; the optional `MODEL`, `FALLBACK_1` and `FALLBACK_2`, which override
+  the model placeholders' defaults; and `DEPLOY_TAGS`, read by `deploy.py` and `check-drift.py`.
+  Files are byte-for-byte the tested ones
   after that substitution, and for the owner every filled file is what is live today. The repo, its
   docs and scripts keep the name Telma.
-- **The user is never an existing one.** m8 creates `agent` too, so an user already has one running Hermes; Step 1 stops and asks for another name if the user exists.
+- **The user is never an existing one.** m8 creates `agent` too, so a user may already have one
+  running Hermes; Step 1 stops and asks for another name if the user exists.
 - **Laptop-side scripts read the host and user from `TELMA_HOST` and `TELMA_USER`** (defaults
   `agents-vps`, `agent`), read once in `check-drift.py`, which `deploy.py` and `evals/` reuse.
 - **The Discord IDs stay out of the repo.** They live only in Hermes's `.env`; the guide sets them.
@@ -47,32 +59,67 @@ guide, and the guide carries a "Last verified" date.
 - **A different chain goes in the values file, not the repo.** The three model lines in
   `config.overrides.yaml` become placeholders with a default, `{{MODEL:<tested model>}}`,
   `{{FALLBACK_1:…}}` and `{{FALLBACK_2:…}}`: a value in the file wins, else the default is used. The
-  key ends at the first colon, since model IDs hold colons (`…:free`). The repo still shows the
-  owner's chain. `check-drift.py` and `deploy.py` refuse a model value for the owner's Telma
-  (`agent` on `agents-vps`), so the owner's model changes only in git, through the eval.
+  key ends at the first colon, since model IDs hold colons (`…:free`), and may hold digits. Every
+  placeholder in a YAML file is quoted, so the raw repo file stays valid YAML. The repo still shows
+  the owner's chain. `check-drift.py` and `deploy.py` refuse a model value in the owner's clone
+  (`DEPLOY_TAGS=origin` and `origin` is `jrcopeti/telma`, matched in its ssh and https forms, with or
+  without `.git`), so the owner's model changes only in git, through the eval. Not keyed on `agent`
+  and `agents-vps`: those are the defaults every user starts from.
+- **A user's own chain needs no eval.** In any other clone, the model values are applied with the
+  "untested" warning; the eval gate on the model keys stays for the owner's clone (owner,
+  2026-11-30).
 - **No prices anywhere in the guide:** they depend on the model and change (owner, 2026-11-27).
 - **The eval is optional,** described for users who want it, run on their own OpenRouter key, and
   only on their yes. It is recommended when they chose an untested chain or Hermes version.
 - **The user clones `jrcopeti/telma`; no fork** (owner, 2026-11-30). A fork of a public repo can't
   be private, so a fork would make the user's tags and changes public. `deploy.py`'s "main as
-  pushed" check stays: a plain clone's `origin/main` is upstream's. Updating is `git pull`, then
-  `deploy.py`.
-- **A private copy is the aside for users who change code.** `gh repo create --private`, push only
-  `main` to it (not a mirror, which would carry the owner's tags), and add `jrcopeti/telma` as
-  `upstream`. Updating there is `git fetch upstream`, a merge, then `deploy.py`.
-- **The repo still tracks every deploy, in the user's own refs.** By default `deploy.py` keeps its
-  record in `refs/telma/deployed` and `refs/telma/deploy/<date>-<n>`, never reads or fetches
-  `origin`'s tags for it, and never pushes. Refs outside `refs/tags` never clash with the owner's
-  tags on a `git pull`, so a plain clone needs no setting. `DEPLOY_TAGS=origin` in the values file
-  keeps today's behaviour, `deployed` and `deploy/<date>-<n>` tags pushed to `origin`, for the owner
-  and for a private copy; a failed push still stops the run there. `check-drift.py` reads
-  `deployed` from whichever place the setting names.
-- **The host keeps a copy of the record:** one JSON line per deploy (the tag, the commit, the files,
-  whether the eval ran or was skipped) in `/var/lib/telma/<user>/deploys.jsonl`. The file is root's
+  pushed" check stays: a plain clone's `origin/main` is upstream's. The install and every update go
+  through releases (below); the user never runs `git pull`.
+- **A private copy is the advanced aside for users who change code.** `gh repo create --private`,
+  push only `main` to it (not a mirror, which would carry the owner's `deployed` and `deploy/*`
+  tags), and add `jrcopeti/telma` as `upstream`. Updating there is by hand: fetch only the release
+  tags (`git fetch upstream 'refs/tags/release/*:refs/tags/release/*'`), merge a release, push
+  `main` and that tag to their own `origin`, then `deploy.py` with a yes per file. `--update` is for
+  plain clones only.
+- **The repo still tracks every deploy, in the user's own refs.** `DEPLOY_TAGS` is required in the
+  values file; without it `deploy.py` and `check-drift.py` stop, so a new clone of the owner's can't
+  quietly change how it records (owner, 2026-11-30). `DEPLOY_TAGS=local`, which the guide writes,
+  keeps the record in `refs/telma/deployed` and `refs/telma/deploy/<date>-<n>`, never reads
+  `origin`'s `deployed` or `deploy/*`, and never pushes; fetches take only `release/*` tags, and
+  refs outside `refs/tags` never clash with the owner's tags. `DEPLOY_TAGS=origin` keeps today's
+  behaviour, `deployed` and `deploy/<date>-<n>` tags pushed to `origin`, for the owner and for a
+  private copy; a failed push still stops the run there. `check-drift.py` reads `deployed` from
+  whichever place the setting names.
+- **The host keeps a copy of the record:** one JSON line per event in
+  `/var/lib/telma/<user>/deploys.jsonl`. A deploy's line is written once the copy ran (the commit,
+  the files, whether the eval ran or was skipped); a tag gets its own line only once it is made, so
+  a declined tag never comes back; each move of `deployed` gets a line too, `--deployed` included. The file is root's
   with mode 644, and `/var/lib/telma/` and `/var/lib/telma/<user>/` are root's with mode 755, so the
   agent user, and a prompt-injected Telma, can read the log but not change it. `deploy.py` brings
   back missing refs from it, only on commits reachable from `origin/main`, so a lost clone or a new
-  laptop keeps the history. Keyed by user, so `telma-test` and `agent` stay apart.
+  laptop keeps the history. It restores them before it numbers a new `deploy/<date>-<n>`, so a new
+  clone never reuses a number. Keyed by user, so `telma-test` and `agent` stay apart.
+- **Users follow releases, not `main`** (owner, 2026-11-30). The owner cuts a release as an
+  annotated tag `release/<date>-<n>`, only on a commit that is `deployed` on the owner's host. Its
+  message says in plain words what changed, what the user will notice, and whether the eval ran,
+  or that the owner skipped it (a waived `SOUL.md` deploy can be released; owner, 2026-11-30). `deploy.py` accepts HEAD at a release tag on `origin/main`
+  as well as `main` as pushed.
+- **The install starts from the newest release,** not from `main`: the guide checks it out
+  before the first deploy, so `deployed` is a release from the start.
+- **Updating is one command and one yes.** `deploy.py --update` fetches the `release/*` tags, finds
+  the newest release that descends from the deployed commit, prints its notes, asks one yes, checks
+  it out, and applies all of it: the copied files, the Hermes config keys, the jobs and the brain
+  skills, the parts a per-file deploy only prints steps for. Then it restarts and runs Verify. It
+  never offers a release that is older than, or not after, what is deployed; then it says there is
+  nothing to update. The per-file yes stays for the owner and for private copies.
+- **For a user, the release's eval record is the eval** (owner, 2026-11-30). AGENTS.md's eval rule
+  covers the owner's Telma. A user's `--update` takes the release's record instead of a results
+  file, since the user's filled files differ from the owner's only in placeholder values. A release
+  whose eval the owner skipped, or a user on an untested chain or Hermes version, is named before
+  the yes. AGENTS.md says this in step 7, when `--update` exists.
+- **Verify speaks plainly.** `setup/verify.py` runs `check-drift.py` and `check-brain.py` and says
+  "all good", or for each problem what is wrong and what to do (ask the agent, or the command), in
+  words a reader who can't read a diff follows. The raw output stays a flag away for the agent.
 - **Discord only.** The guide says other platforms exist in Hermes but this setup covers only
   Discord: the hooks post through Discord webhooks. `#alerts` is a channel her bot can't read.
 - **Every safety piece is set up,** no hardening switch, except **the canary, which is optional**
@@ -94,25 +141,28 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 |---|---|---|---|
 | 1 | Write this plan and its devlog; link them from AGENTS.md. | The owner merges it. | Done |
 | 2 | Read `TELMA_HOST` and `TELMA_USER` once in `check-drift.py`; make `deploy.py`, the smoke scripts and `evals/` use them instead of `agents-vps` and `/home/agent`. Make `INSTALLS` cover a host with Telma alone; the bot's install and `/opt/hermes-guard` are checked only where present. | Tests cover unset and set values and a Telma-only fake host; the owner's check is clean. | in progress |
-| 2b | `deploy.py` and `check-drift.py` keep the record in `refs/telma/` by default and in pushed tags with `DEPLOY_TAGS=origin`; `deploy.py` appends each deploy to `/var/lib/telma/<user>/deploys.jsonl` (root, file 644, folders 755) and brings back missing refs from it, only on commits reachable from `origin/main`. The owner's values file gets `DEPLOY_TAGS=origin`. | Tests cover a plain clone that never reads or pushes `origin`'s tags, a `git pull` after the owner pushes a tag of the same name, a lost clone whose refs come back from the log, a log line naming a commit off `origin/main` (refused), and two users' logs kept apart; the owner's next deploy writes the first line and its tag is pushed as before. | todo |
-| 3a | Fill placeholders in the manifest's host path and owner column (`{{HOME}}`, `{{USER}}`) and in `subset` mode before comparing; `deploy.py` prints the `hermes config set` commands filled. Add `{{KEY:default}}` placeholders, the key ending at the first colon, and refuse model values for the owner's Telma. | Tests cover a home other than `/home/agent` in every mode, a default holding a colon used and overridden, and a model value refused for `agent` on `agents-vps`. | todo |
+| 2b | `deploy.py` and `check-drift.py` require `DEPLOY_TAGS` and keep the record in `refs/telma/` (`local`) or in pushed tags (`origin`); `deploy.py` appends the deploy, tag and `deployed` lines to `/var/lib/telma/<user>/deploys.jsonl` (root, file 644, folders 755) and brings back missing refs from it, only on commits reachable from `origin/main`, before it numbers a new deploy. The owner's values file gets `DEPLOY_TAGS=origin`. | Tests cover a missing `DEPLOY_TAGS` (stops), a `local` clone that never reads or pushes `origin`'s `deployed` or `deploy/*`, a fetch of `release/*` after the owner pushes a `deploy/*` tag of the same name, a declined tag left out of the restore, a `deployed` moved by `--deployed` restored, a lost clone whose refs come back from the log, a log line naming a commit off `origin/main` (refused), a new clone's deploy numbered after the restored refs, and two users' logs kept apart; the owner's next deploy writes the first line and its tag is pushed as before. | todo |
+| 3a | Fill placeholders in the manifest's host path and owner column (`{{HOME}}`, `{{USER}}`) and in `subset` mode before comparing; `deploy.py` prints the `hermes config set` commands filled. Add `{{KEY:default}}` placeholders, the key ending at the first colon and allowed digits (widen `PLACEHOLDER` in `check-drift.py`), and refuse model values in the owner's clone; apply a user's with the untested warning, past the eval gate. | Tests cover a home other than `/home/agent` in every mode, `{{FALLBACK_1:…:free}}` used and overridden, every raw YAML file still parsing, a model value refused in the owner's clone for each `origin` URL form, and a model value applied for a user on `agent` and `agents-vps`. | todo |
 | 3b | Put `{{HOME}}` in `deploy.manifest`, `config.overrides.yaml`, `brain-triage-prompt.txt` and both `*.hooks.yaml`, and `{{TIMEZONE}}` and the three model placeholders in `config.overrides.yaml`. | The owner's check is clean with the placeholders filled and no model values set. | todo |
 | 3c | Put `{{HOME}}` and `{{AGENT_NAME}}` in `SOUL.md`. | The eval ran with the owner's yes, or the owner waived it; the owner's check is clean. | todo |
 | 4 | Pin Hermes: add `vps/hermes/VERSION`; `check-drift.py` compares it with `hermes --version`. | The check reports the version line; a fake host with another version shows drift. | todo |
 | 5 | Write `setup/check-brain.py`, its tests and its CI job. | It passes on a copy of `brain-template` and names each missing path on a broken copy. | todo |
 | 6 | Generalise `vps/kill-switch.md` (any host is the default, ticket-bay-bot one aside), and write `~` for the agent user's home in `vps/README.md` and `brain-skills/README.md`. | Each reads correctly for a host with Telma alone under another user. | todo |
-| 7 | Write `setup/SETUP.md` and `setup/answers.example`, plus a CI check that every `vps/` path the guide names exists. | The guide covers Step 0 to Verify, Updating (`git pull`, then `deploy.py`) and the private-copy aside; CI is green. | todo |
-| 8 | Check `telma-test` can't clash with the live agents: systemd unit names, gateway ports, rootless Docker, `/opt/hermes-guard`, the network guard's uid rules, alert webhooks. | Each shared piece is listed in the devlog as separate or handled, and the owner says go. | todo |
-| 9 | Run the guide as `telma-test` on the VPS with a fresh agent, from a plain clone; fix the guide and add Traps from the run; link it from the README; add "Last verified"; delete `telma-test`. | Verify passes on the run, `check-drift.py` is clean for `telma-test`, its tags came back from its host log in a second clone, and the user is gone afterwards. | todo |
+| 7 | Releases and `deploy.py --update`: accept HEAD at a release tag on `origin/main`; find the newest release that descends from the deployed commit, print its notes, one yes, apply it all (files, config keys, jobs, brain skills), restart, run Verify; take the release's eval record. Write how the owner cuts a release in `docs/deploy/PLAN.md`; AGENTS.md's eval rule names the user's case. | Tests cover an update across two releases, a release changing a config key, a job and a brain skill (all applied), a release with a skipped eval named before the yes, a deployed commit that is not a release, a newer release that isn't after it (not offered), a release tag off `origin/main` (refused), a user on an untested chain told before the yes, and nothing to update; the owner cuts the first release. | todo |
+| 8 | Write `setup/verify.py`: plain words over `check-drift.py` and `check-brain.py`, raw output behind a flag. | Tests cover all good, drift, a missing brain path and an unreachable host, each with the line a user sees and what to do. | todo |
+| 9 | Write `setup/SETUP.md` and `setup/answers.example` for the reader above, with screenshots for the Discord and GitHub ☝️ stops (no IDs in them), plus a CI check that every `vps/` path the guide names exists. | The guide covers Step 0 (with the Mac or server question), the install from the newest release, Verify, Updating (`deploy.py --update`) and the private-copy aside; CI is green. | todo |
+| 10 | Check `telma-test` can't clash with the live agents: systemd unit names, gateway ports, rootless Docker, `/opt/hermes-guard`, the network guard's uid rules, alert webhooks. | Each shared piece is listed in the devlog as separate or handled, and the owner says go. | todo |
+| 11 | Run the guide as `telma-test` on the VPS with a fresh agent, from a plain clone; fix the guide and add Traps from the run; link it from the README; add "Last verified"; delete `telma-test`. | Verify passes on the run, `check-drift.py` is clean for `telma-test`, its refs came back from its host log in a second clone, `deploy.py --update` took it to a newer release, and the user is gone afterwards. | todo |
 
 ## Needs the owner
 
-- A yes before each `check-drift.py` or `deploy.py` run against the live host (steps 2 to 4, 9).
+- A yes before each `check-drift.py` or `deploy.py` run against the live host (steps 2, 2b, 3 and 4, 7, 11).
 - Step 2b: a yes to add `DEPLOY_TAGS=origin` to the owner's values file, and to create
   `/var/lib/telma/` on the live host (root), done by the next deploy.
 - Step 3c: the eval with the owner's yes, or the owner's waiver; it changes `SOUL.md`.
-- Step 8: the go for a second Hermes on the live host.
-- Step 9: a yes to create `telma-test`; the ☝️ steps (a throwaway Discord server, a test brain from
+- Step 7: each release, cut by the owner, with its plain-words notes.
+- Step 10: the go for a second Hermes on the live host.
+- Step 11: a yes to create `telma-test`; the ☝️ steps (a throwaway Discord server, a test brain from
   the template, an OpenRouter key); a yes for each job switch-on; a yes to delete the user.
 - Any eval run: the owner's yes first.
 
@@ -126,11 +176,13 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 | [docs/evals/PLAN.md](../evals/PLAN.md) | How to run the eval against another host and user. | 2 |
 | [docs/deploy/PLAN.md](../deploy/PLAN.md) | The filled-`SOUL.md` and values-file decisions cover the new placeholders. | 3a |
 | [vps/kill-switch.md](../../vps/kill-switch.md), [vps/brain-skills/README.md](../../vps/brain-skills/README.md) | Any host and user. | 6 |
-| [README.md](../../README.md) | Quick Start links `setup/SETUP.md`. | 9 |
+| [docs/deploy/PLAN.md](../deploy/PLAN.md), [vps/README.md](../../vps/README.md) | Releases, how the owner cuts one, `deploy.py --update`. | 7 |
+| [AGENTS.md](../../AGENTS.md) | The eval rule covers the owner's Telma; a user's update takes the release's eval record. | 7 |
+| [README.md](../../README.md) | Quick Start links `setup/SETUP.md`. | 11 |
 
 ## Open
 
 - **The Lima and VPS branches of Step 1 aren't re-run** by the acceptance run; they rest on the
   owner's earlier runs.
-- **Users follow `main` or release tags?** `main` needs nothing new; release tags are safer for a
-  user but need the owner to cut releases. Decide before step 7.
+- **The acceptance run is by an agent, not a non-developer.** Whether the guide reads well for its
+  reader is only checked when one tries it.

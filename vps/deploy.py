@@ -471,10 +471,32 @@ def origin_ref(ref):
     return shas.get(ref), shas.get(f"{ref}^{{}}") or shas.get(ref)
 
 
+def log_lacks_deployed(commit):
+    """True when the host's log has no `deployed` line for commit. A log that can't be read says False:
+    a line is only added when the log is known to lack it."""
+    r = remote({"action": "readlog", "log_dir": LOG_DIR})
+    if r.returncode:
+        return False
+    try:
+        lines = json.loads(r.stdout)["lines"]
+    except (ValueError, KeyError, TypeError):
+        return False
+    for text in lines:
+        try:
+            e = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("event") == "deployed" and e.get("commit") == commit:
+            return False
+    return True
+
+
 def move_deployed(commit):
-    """`deployed` to commit, never backwards, then one line in the host's log. See move_origin and
+    """`deployed` to commit, never backwards, then one line in the host's log. A `deployed` already on
+    commit gets its line too when the log lacks it (an earlier write failed). See move_origin and
     move_local for the two places it can live."""
-    if (move_local if local() else move_origin)(commit):
+    moved = (move_local if local() else move_origin)(commit)
+    if moved is True or (moved == "already" and log_lacks_deployed(commit)):
         host_log({"event": "deployed", "commit": commit})
 
 
@@ -485,7 +507,7 @@ def move_local(commit):
     now = git("rev-parse", "-q", "--verify", f"{full}^{{commit}}", check=False).stdout.decode().strip()
     if now == commit:
         print(f"{drift.TAG} is on {commit[:7]} already")
-        return False
+        return "already"
     if now and git("merge-base", "--is-ancestor", now, commit, check=False).returncode:
         print(f"{drift.TAG} stays on {now[:7]}: {commit[:7]} isn't after it")
         return False
@@ -504,7 +526,7 @@ def move_origin(commit):
         git("fetch", "-q", "origin", f"+{ref}:{ref}", check=False)
     if now == commit:
         print(f"{drift.TAG} is on {commit[:7]} already")
-        return False
+        return "already"
     if now and git("merge-base", "--is-ancestor", now, commit, check=False).returncode:
         print(f"{drift.TAG} stays on {now[:7]}: {commit[:7]} isn't after it")
         return False

@@ -208,6 +208,19 @@ class Local(Base):
         self.assertIn("the host's deploy log was not written", self.f.out)
         self.assertEqual(self.refs("refs/telma/deploy/*"), [f"refs/telma/deploy/{TODAY}-1"])
 
+    def test_a_deployed_line_that_failed_to_write_is_written_by_deployed_alone(self):
+        folder = self.f.host / "var/lib/telma/agent"
+        folder.mkdir(parents=True)
+        folder.chmod(0o555)
+        self.assertEqual(self.deploy_a(), 0, self.f.out)  # copy ran; the three lines failed to write
+        self.assertIn("the host's deploy log was not written", self.f.out)
+        folder.chmod(0o755)
+        self.assertEqual(self.f.deploy("--deployed", answers="y\n"), 0, self.f.out)
+        self.assertIn("already", self.f.out)
+        self.assertEqual([(e["event"], e["commit"]) for e in self.log()], [("deployed", self.full())])
+        self.assertEqual(self.f.deploy("--deployed", answers="y\n"), 0, self.f.out)  # not written twice
+        self.assertEqual(len(self.log()), 1)
+
     def test_the_check_reads_deployed_from_refs_telma_only(self):
         self.f.change({"vps/a.sh": "echo a2\n"})
         self.assertEqual(self.f.run()["vps/a.sh"], "repo ahead")

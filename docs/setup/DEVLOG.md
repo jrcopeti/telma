@@ -146,6 +146,6 @@
   fatal, since the log is root's and append-only; deploy tag names take ASCII digits only; a torn last
   log line no longer swallows the next event; `..` in the log folder is refused; the folders are
   `fchmod`ed on the opened fd, not `chmod` with `follow_symlinks=False`, which some Linux builds lack.
-- Open for the owner: a failed `deployed` log write can't be retried, because `--deployed` finds
-  `deployed` already on HEAD and writes no line. A lost clone then restores `deployed` one step stale.
-  Not changed.
+- Owner's call on the one open finding: `--deployed` finds `deployed` already on HEAD and, when the
+  host's log has no `deployed` line for that commit, writes it (once; a log it can't read adds
+  nothing). A failed write is then retried by `--deployed` alone.

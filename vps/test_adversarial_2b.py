@@ -170,3 +170,40 @@ class Modes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewFixes(LogBase):
+    tags = "local"
+
+    def test_a_line_whose_ref_cannot_be_made_is_skipped_not_fatal(self):
+        self.seed([self.tag_line()])
+        self.f.git("update-ref", f"refs/telma/deploy/{TODAY}-1/x", "HEAD")  # a ref in the way of the name
+        self.f.change({"vps/a.sh": "echo n\n"})
+        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\nn\nn\n"), 0, self.f.out)
+        self.assertIn("could not be restored, skipped", self.f.out)
+
+    def test_a_local_deploy_tag_is_never_overwritten(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("deploy_copy", self.f.repo / "vps/deploy.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        mod.REPO = mod.drift.REPO = self.f.repo
+        head = self.full()
+        mod.make_ref(f"deploy/{TODAY}-1", head, ["first"])
+        with self.assertRaises(mod.Stop):
+            mod.make_ref(f"deploy/{TODAY}-1", head, ["second"])
+        self.assertIn("first", self.f.lg("for-each-ref", "--format=%(contents)", f"refs/telma/deploy/{TODAY}-1"))
+
+    def test_an_unreadable_log_is_a_clean_stop_in_readlog(self):
+        self.seed([self.tag_line()])
+        log = self.f.host / LOG
+        log.chmod(0o000)
+        self.addCleanup(lambda: log.exists() and log.chmod(0o644))
+        r = host("readlog", self.f.host, log_dir="/var/lib/telma/agent")
+        self.assertEqual(r.returncode, 4, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_the_by_hand_lines_say_the_log_will_not_list_the_tag(self):
+        self.f.change({"vps/a.sh": "echo n\n"})
+        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\nn\nn\n"), 0, self.f.out)
+        self.assertIn("a lost clone can't bring it back", self.f.out)

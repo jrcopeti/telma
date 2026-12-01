@@ -8,8 +8,8 @@ jobs and skills it prints how they change instead. It shows each file's diff and
 file, copying nothing until all are answered. The copy is one ssh call (remote/deploy_host.py): each
 file staged to a temp name in its folder with its owner and mode, the old one kept in
 ~/.hermes/deploy-backups/<time>/, then, if no job of hers is running, every file swapped in at once.
-Then the host's deploy log gets the deploy's line, and check-drift.py runs (its hooks doctor posts one test-session alert) and the script prints what
-each file still needs. Last it offers the deploy's tag, deploy/<day>-<n> (annotated: the files, the
+Then the host's deploy log gets the deploy's line, and check-drift.py runs (its hooks doctor posts
+one test-session alert) and the script prints what each file still needs. Last it offers the deploy's tag, deploy/<day>-<n> (annotated: the files, the
 backup folder, the check's summary line), and, when the check was in sync, `deployed`, each after
 the owner's yes and only the owner's: no, q or end of input print the commands to run by hand. It
 never restarts, rebuilds or runs a job. `python3 vps/deploy.py --deployed` re-checks now and offers
@@ -133,7 +133,7 @@ def make_ref(name, commit, msg):
     made = subprocess.run(["git", "mktag"], cwd=REPO, input=body.encode(), capture_output=True)
     if made.returncode:
         raise Stop(f"git mktag: {made.stderr.decode().strip()}")
-    git("update-ref", full, made.stdout.decode().strip())
+    git("update-ref", full, made.stdout.decode().strip(), "")  # "": only if the ref isn't there yet
 
 
 def restore_refs():
@@ -184,12 +184,11 @@ def restore_refs():
 
     restored = []
     for name, commit, msg in back:
+        if present(name):  # a failed ls-remote stops the run: the numbers need origin
+            continue
         try:
-            if not present(name):
-                make_ref(name, commit, msg)
-                restored.append(name)
-        except Stop:
-            raise
+            make_ref(name, commit, msg)
+            restored.append(name)
         except Exception as e:  # one line that can't be made never blocks every later deploy
             print(f"deploy log: {name} could not be restored, skipped: {e}", file=sys.stderr)
     if deployed and not present(drift.TAG):
@@ -540,10 +539,11 @@ def move_origin(commit):
 
 
 def tag_commands(tag, head, msg):
+    note = "# the host's deploy log won't list this tag (it is root's), so a lost clone can't bring it back"
     if local():
-        return [f"git update-ref {drift.ref(tag)} {head[:7]}"]
+        return [f"git update-ref {drift.ref(tag)} {head[:7]}", note]
     return [f"git tag -a {tag} {head[:7]} " + " ".join(f"-m {shlex.quote(m)}" for m in msg),
-            f"git push origin {tag}"]
+            f"git push origin {tag}", note]
 
 
 def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):

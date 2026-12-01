@@ -265,6 +265,9 @@ def log_dir_fd(create):
                 made_now = True
             except FileExistsError:
                 pass
+            except OSError:
+                os.close(fd)
+                raise
         try:
             nxt = os.open(name, DIR, dir_fd=fd)
         except FileNotFoundError:
@@ -322,6 +325,8 @@ def log_read():
         fd = open_log(dfd, os.O_RDONLY) if dfd is not None else None
     except Unsafe as e:
         stop(4, str(e))
+    except OSError as e:
+        stop(4, "%s: %s" % (type(e).__name__, e))
     text = ""
     if fd is not None:
         with os.fdopen(fd, "rb") as f:

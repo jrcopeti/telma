@@ -5,8 +5,8 @@
 | Branch | Step | State |
 |---|---|---|
 | `docs/setup-plan` | 1 | merged |
-| `feat/setup-2-host-user-env` | 2 | code, tests and live checks done; PR to open |
-| `feat/setup-2b-deploy-tags` | 2b | code and tests done; PR to open |
+| `feat/setup-2-host-user-env` | 2 | merged (#122) |
+| `feat/setup-2b-deploy-tags` | 2b | code and tests done; PR open |
 | `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | merged (#121) |
 
 ## 2026-11-27: design
@@ -124,6 +124,15 @@
   match. The eval's `run.py` refusal got its test (`evals/test_run_refusal.py`), and the README says
   "every direct ssh call", since the two `rsync -e` calls don't take `--`.
 
+## 2026-12-01: step 2 merged
+
+- #122 merged, just after midnight local time. The owner ran `deploy.py vps/cron-alert.py` from `main`
+  afterwards: `already in sync`, nothing deployed. That reads the live file over ssh through the new
+  settings and copies nothing, so a real copy through `deploy.py` has not run on the host; only
+  `smoke-deploy.py` has run the copy's host side.
+- Step 2b is next. It needs the owner's yes to add `DEPLOY_TAGS=origin` to the values file and to create
+  `/var/lib/telma/` on the host; not given yet.
+
 ## 2026-12-01: step 2b, code
 
 - `DEPLOY_TAGS` is read from `info/private-values` through `drift.deploy_tags()` and `drift.ref()`, so
@@ -139,8 +148,9 @@
   printed with its line and does not undo the copy. A run restores from `tag` and `deployed` lines
   only, and only for commits on `origin/main`; `origin` mode restores locally and never pushes, and
   skips a tag origin already has.
-- Not done: nothing was run against the live host, and the owner's values file has no
-  `DEPLOY_TAGS=origin` yet. Until it has, the owner's `check-drift.py` and `deploy.py` stop.
+- The owner said yes to `DEPLOY_TAGS=origin` in the values file, and it is there. Not done: nothing was
+  run against the live host, so `/var/lib/telma/` doesn't exist yet; the owner's next deploy makes it
+  and writes the first line, and runs the new folder code on the host's Python for the first time.
 - Adversarial review of the code (a fresh agent, 18 tests in `vps/test_adversarial_2b.py`) found no
   broken criterion. Fixed: a restore line that can't be made (an empty or NUL message) is skipped, not
   fatal, since the log is root's and append-only; deploy tag names take ASCII digits only; a torn last

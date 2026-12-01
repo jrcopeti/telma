@@ -141,3 +141,11 @@
   skips a tag origin already has.
 - Not done: nothing was run against the live host, and the owner's values file has no
   `DEPLOY_TAGS=origin` yet. Until it has, the owner's `check-drift.py` and `deploy.py` stop.
+- Adversarial review of the code (a fresh agent, 18 tests in `vps/test_adversarial_2b.py`) found no
+  broken criterion. Fixed: a restore line that can't be made (an empty or NUL message) is skipped, not
+  fatal, since the log is root's and append-only; deploy tag names take ASCII digits only; a torn last
+  log line no longer swallows the next event; `..` in the log folder is refused; the folders are
+  `fchmod`ed on the opened fd, not `chmod` with `follow_symlinks=False`, which some Linux builds lack.
+- Open for the owner: a failed `deployed` log write can't be retried, because `--deployed` finds
+  `deployed` already on HEAD and writes no line. A lost clone then restores `deployed` one step stale.
+  Not changed.

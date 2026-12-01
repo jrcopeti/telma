@@ -254,12 +254,15 @@ def log_dir_fd(create):
     this process's own (root's on the host) and closed to others' writes. Returns None when a part
     is missing and `create` is off."""
     names = [n for n in req["log_dir"].split("/") if n]
+    if any(n in (".", "..") for n in names):
+        raise Unsafe("%s: . and .. are not allowed" % req["log_dir"])
     fd = os.open(R or "/", os.O_RDONLY | os.O_DIRECTORY)
     for i, name in enumerate(names):
+        made_now = False
         if create:
             try:
                 os.mkdir(name, 0o755, dir_fd=fd)
-                os.chmod(name, 0o755, dir_fd=fd, follow_symlinks=False)  # whatever the umask
+                made_now = True
             except FileExistsError:
                 pass
         try:
@@ -272,6 +275,8 @@ def log_dir_fd(create):
             raise Unsafe("%s: %s is a link or not a folder (%s)" % (req["log_dir"], name, e.strerror))
         os.close(fd)
         fd = nxt
+        if made_now:
+            os.fchmod(fd, 0o755)  # whatever the umask
         s = os.fstat(fd)
         if i >= len(names) - 2 and (s.st_uid != os.geteuid() or s.st_mode & 0o022):
             os.close(fd)
@@ -296,10 +301,12 @@ def open_log(dfd, flags):
 def log_append():
     try:
         dfd = log_dir_fd(True)
-        fd = open_log(dfd, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
+        fd = open_log(dfd, os.O_RDWR | os.O_APPEND | os.O_CREAT)
         os.fchmod(fd, 0o644)
+        size = os.fstat(fd).st_size
+        torn = size > 0 and os.pread(fd, 1, size - 1) != b"\n"  # a crash mid-write: start a fresh line
         with os.fdopen(fd, "ab") as out:
-            out.write((json.dumps(req["line"]) + "\n").encode())
+            out.write((b"\n" if torn else b"") + (json.dumps(req["line"]) + "\n").encode())
             out.flush()
             os.fsync(out.fileno())
     except Unsafe as e:

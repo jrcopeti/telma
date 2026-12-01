@@ -77,7 +77,7 @@ def remote(request):
 
 
 LOG_DIR = f"/var/lib/telma/{drift.USER}"
-TAG_NAME = re.compile(r"deploy/\d{4}-\d{2}-\d{2}-\d+")
+TAG_NAME = re.compile(r"deploy/[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+")
 SHA40 = re.compile(r"[0-9a-f]{40}")
 
 
@@ -95,7 +95,7 @@ def tag_numbers(day):
             raise Stop("git ls-remote origin failed: the deploy tag's number needs origin's tags")
         taken += [line.split("\t")[1].removesuffix("^{}") for line in remote_tags.stdout.decode().splitlines()]
     names = [t.split("/", 2)[2] for t in taken]  # refs/<tags|telma>/deploy/... -> deploy/...
-    return [int(m.group(1)) for t in names if (m := re.fullmatch(rf"deploy/{day}-(\d+)", t))]
+    return [int(m.group(1)) for t in names if (m := re.fullmatch(rf"deploy/{day}-([0-9]+)", t))]
 
 
 def next_tag(day):
@@ -158,7 +158,7 @@ def restore_refs():
             if kind == "tag":
                 msg = e["message"]
                 if not (isinstance(e["tag"], str) and TAG_NAME.fullmatch(e["tag"])
-                        and isinstance(msg, list) and all(isinstance(m, str) for m in msg)):
+                        and isinstance(msg, list) and msg and all(isinstance(m, str) and "\0" not in m for m in msg)):
                     raise ValueError
         except (ValueError, KeyError, TypeError):
             print(f"deploy log: a line that isn't an event of the record, skipped: {text[:80]!r}", file=sys.stderr)
@@ -184,9 +184,14 @@ def restore_refs():
 
     restored = []
     for name, commit, msg in back:
-        if not present(name):
-            make_ref(name, commit, msg)
-            restored.append(name)
+        try:
+            if not present(name):
+                make_ref(name, commit, msg)
+                restored.append(name)
+        except Stop:
+            raise
+        except Exception as e:  # one line that can't be made never blocks every later deploy
+            print(f"deploy log: {name} could not be restored, skipped: {e}", file=sys.stderr)
     if deployed and not present(drift.TAG):
         make_ref(drift.TAG, deployed, [])
         restored.append(drift.TAG)

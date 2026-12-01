@@ -539,11 +539,11 @@ def move_origin(commit):
 
 
 def tag_commands(tag, head, msg):
-    note = "# the host's deploy log won't list this tag (it is root's), so a lost clone can't bring it back"
-    if local():
-        return [f"git update-ref {drift.ref(tag)} {head[:7]}", note]
-    return [f"git tag -a {tag} {head[:7]} " + " ".join(f"-m {shlex.quote(m)}" for m in msg),
-            f"git push origin {tag}", note]
+    messages = " ".join(f"-m {shlex.quote(m)}" for m in msg)
+    if local():  # annotated like make_ref's, and never over a ref that is already there
+        tmp = "telma-by-hand-tag"
+        return [f"git tag -a {tmp} {head[:7]} {messages} && git update-ref {drift.ref(tag)} {tmp} \"\" ; git tag -d {tmp}"]
+    return [f"git tag -a {tag} {head[:7]} {messages}", f"git push origin {tag}"]
 
 
 def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
@@ -565,6 +565,7 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
     if steps:
         print("\nstill to do:\n  " + "\n  ".join(steps))
     try:
+        restore_refs()  # another clone's tag, logged while the prompts were open, takes its number
         tag = next_tag(f"{datetime.now(timezone.utc):%Y-%m-%d}")  # counted again here: the window since the start is long
     except Exception as e:
         tag = None
@@ -574,14 +575,15 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
     print(f"{drift.TAG}: " + (f"moves to {head[:7]}" if code == 0 else "stays: once check-drift.py exits 0"
           + (" (after the steps above)" if steps else "") + ", run python3 vps/deploy.py --deployed"))
 
-    def step(question, do, by_hand):
+    def step(question, do, by_hand, note=None):
         try:
             if confirm(question):
                 do()
                 return
-            print("by hand:\n  " + "\n  ".join(by_hand))
+            print("by hand:\n  " + "\n  ".join(by_hand) + (f"\n{note}" if note else ""))
         except (Exception, KeyboardInterrupt) as e:
-            print(f"\ndeploy: {e or type(e).__name__}\nby hand:\n  " + "\n  ".join(by_hand), file=sys.stderr)
+            print(f"\ndeploy: {e or type(e).__name__}\nby hand:\n  " + "\n  ".join(by_hand)
+                  + (f"\n{note}" if note else ""), file=sys.stderr)
 
     def make_tag():
         make_ref(tag, head, msg)
@@ -593,7 +595,9 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
         host_log({"event": "tag", "tag": tag, "commit": head, "message": msg})
 
     if tag:
-        step(f"create {'' if local() else 'and push '}{tag}?", make_tag, tag_commands(tag, head, msg))
+        step(f"create {'' if local() else 'and push '}{tag}?", make_tag, tag_commands(tag, head, msg),
+             "A tag made by hand is not in the host's deploy log (it is root's), so a lost clone can't bring it back."
+             if local() else None)
     if code == 0:
         step(f"move {drift.TAG} to {head[:7]}?", lambda: move_deployed(head),
              [f"git update-ref {drift.ref(drift.TAG)} {head[:7]}"] if local()

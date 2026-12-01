@@ -149,3 +149,13 @@
 - Owner's call on the one open finding: `--deployed` finds `deployed` already on HEAD and, when the
   host's log has no `deployed` line for that commit, writes it (once; a log it can't read adds
   nothing). A failed write is then retried by `--deployed` alone.
+- Second adversarial round and the code review's fixes: the by-hand note moved out of the command list
+  (a `#` line with an apostrophe breaks a paste into zsh without interactive comments, the macOS
+  default) and is printed after it, for `local` only, since an `origin` tag pushed by hand does come
+  back from origin; the by-hand `local` tag is annotated and refuses a name already taken, like
+  `make_ref`; the end of a deploy restores from the log again before it numbers the tag, so a tag
+  another clone logged meanwhile takes its number (a few seconds' window remains, and `origin` mode
+  is covered by the failing push); an existing log folder left closed is opened to 755.
+- Left alone: `deploy.py` prints `git tag -f deployed … && git push -f origin deployed` when the
+  `deployed` move is declined. It is unguarded and was already so; a follow-up could print
+  `python3 vps/deploy.py --deployed` instead.

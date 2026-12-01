@@ -284,6 +284,8 @@ def log_dir_fd(create):
         if i >= len(names) - 2 and (s.st_uid != os.geteuid() or s.st_mode & 0o022):
             os.close(fd)
             raise Unsafe("%s is not root's, or others can write to it (%s)" % (name, describe(s)))
+        if create and i >= len(names) - 2 and s.st_mode & 0o7777 != 0o755:
+            os.fchmod(fd, 0o755)  # a folder that was made closed: the agent user must read the log
     return fd
 
 

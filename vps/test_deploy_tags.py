@@ -200,21 +200,22 @@ class Local(Base):
         self.assertEqual(self.f.host_text("/h/a.sh"), "echo a\n")
 
     def test_a_log_that_cannot_be_written_after_the_copy_is_said_and_the_record_goes_on(self):
-        folder = self.f.host / "var/lib/telma/agent"
-        folder.mkdir(parents=True)
-        folder.chmod(0o555)
-        self.addCleanup(lambda: folder.exists() and folder.chmod(0o755))
+        log = self.f.host / LOG
+        log.parent.mkdir(parents=True)
+        log.write_text("")
+        log.chmod(0o444)
         self.assertEqual(self.deploy_a(), 0, self.f.out)
         self.assertIn("the host's deploy log was not written", self.f.out)
         self.assertEqual(self.refs("refs/telma/deploy/*"), [f"refs/telma/deploy/{TODAY}-1"])
 
     def test_a_deployed_line_that_failed_to_write_is_written_by_deployed_alone(self):
-        folder = self.f.host / "var/lib/telma/agent"
-        folder.mkdir(parents=True)
-        folder.chmod(0o555)
+        log = self.f.host / LOG  # a log nobody can write to: every line fails
+        log.parent.mkdir(parents=True)
+        log.write_text("")
+        log.chmod(0o444)
         self.assertEqual(self.deploy_a(), 0, self.f.out)  # copy ran; the three lines failed to write
         self.assertIn("the host's deploy log was not written", self.f.out)
-        folder.chmod(0o755)
+        log.chmod(0o644)
         self.assertEqual(self.f.deploy("--deployed", answers="y\n"), 0, self.f.out)
         self.assertIn("already", self.f.out)
         self.assertEqual([(e["event"], e["commit"]) for e in self.log()], [("deployed", self.full())])

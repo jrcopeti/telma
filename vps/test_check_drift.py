@@ -14,6 +14,7 @@ SCRIPT = Path(__file__).resolve().parent / "check-drift.py"
 OWNER = f"{pwd.getpwuid(os.getuid()).pw_name}:{grp.getgrgid(os.getgid()).gr_name}"
 GIT_ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t",
            "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+os.environ.update(GIT_ENV)  # in this process too: the tests call deploy.py's git in-process, and CI has no global identity
 JOBS = {"job-a": {"schedule": "every 15m", "script": "a.sh", "interpreter": "/usr/bin/python3", "skills": [], "toolsets": None,
                   "enabled": True, "no_agent": True, "deliver": "discord"},
         "job-b": {"schedule": "0 9 * * *", "script": None, "interpreter": None, "skills": ["triage"], "toolsets": ["file"],

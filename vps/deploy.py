@@ -148,6 +148,7 @@ def restore_refs():
     except (ValueError, KeyError, TypeError):
         raise Stop("the host's reply isn't the log reader's JSON")
     main = "refs/remotes/origin/main"
+    on_main = {}  # commit -> whether origin/main has it: each commit is asked once, however often the log names it
     back, deployed = [], None
     for text in lines:
         try:
@@ -163,9 +164,11 @@ def restore_refs():
         except (ValueError, KeyError, TypeError):
             print(f"deploy log: a line that isn't an event of the record, skipped: {text[:80]!r}", file=sys.stderr)
             continue
-        if git("cat-file", "-e", f"{commit}^{{commit}}", check=False).returncode or \
-                git("merge-base", "--is-ancestor", commit, main, check=False).returncode:
-            print(f"deploy log: {kind} line for {commit[:7]} refused: not on origin/main", file=sys.stderr)
+        if commit not in on_main:
+            on_main[commit] = not (git("cat-file", "-e", f"{commit}^{{commit}}", check=False).returncode
+                                   or git("merge-base", "--is-ancestor", commit, main, check=False).returncode)
+        if not on_main[commit]:
+            print(f"deploy log: {kind} line for {commit[:7]} refused: not on origin/main, or not in this clone (a shallow clone lacks it)", file=sys.stderr)
             continue
         if kind == "tag":
             back.append((e["tag"], commit, msg))

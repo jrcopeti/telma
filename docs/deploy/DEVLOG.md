@@ -598,3 +598,12 @@ refused with `--deployed`. It takes no reason, because a typed one would go into
 and so into a public repo; the tag says only "eval skipped". The skills and the model
 keys stay gated. The tag holds the waiver only when a gated file was in the deploy. Code review's seven
 findings were all fixed in the same PR.
+
+## 2026-12-01: where the record lives, and the host's copy
+
+Step 2b of the setup plan ([devlog](../setup/DEVLOG.md#2026-12-01-step-2b-code)). `DEPLOY_TAGS`
+(`origin` or `local`) says where the `deployed` and `deploy/<date>-<n>` record lives; `deploy.py` also
+writes each deploy, tag and `deployed` move to a root-owned log on the host and brings missing refs
+back from it before it numbers a tag. The README's "Where the record lives" has the detail. Nothing
+about the owner's flow changes beyond the one line in their values file.
+

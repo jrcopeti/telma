@@ -8,7 +8,8 @@ python3 vps/smoke-deploy.py --local   a rehearsal on this machine, as the curren
 A scratch folder deploy-smoke-<time> under /var/tmp holds a file owned by the agent user (agent, or
 $TELMA_USER, whose group is taken to have the same name), a root-owned closed backups folder and a
 copy of her cron ledger (made by that user, the original opened read-only). It
-checks the read, a copy, a refused symlink, a refused running job and what is left behind, then
+checks the read, a copy, the host's deploy log (log and readlog: modes, owner, a refused foreign
+owner), a refused symlink, a refused running job and what is left behind, then
 removes the folder. No job runs and no live file is read but the ledger. Exit 0 when every check
 passed, 1 when one failed, 2 when it couldn't run.
 """
@@ -125,6 +126,27 @@ def main():
         r = host_script("deploy_host.py", stale, local)
         check("a file changed since its diff: nothing copied, exit 4", r.returncode == 4 and "changed on the host" in r.stderr,
               f"{r.returncode}: {r.stderr.strip()[-300:]}")
+
+        log_dir = "/var/lib/telma/smoke"
+        for n in (1, 2):
+            r = host_script("deploy_host.py", request(action="log", log_dir=log_dir, line={"event": "deployed", "commit": str(n) * 40}), local)
+            check(f"log: line {n} appended", r.returncode == 0, f"{r.returncode}: {r.stderr.strip()[-300:]}")
+        r = host_script("deploy_host.py", request(action="readlog", log_dir=log_dir), local)
+        lines = json.loads(r.stdout)["lines"] if r.returncode == 0 else []
+        check("readlog: both lines back, in order", [json.loads(l)["commit"][0] for l in lines] == ["1", "2"], r.stderr.strip()[-300:] or str(lines))
+        for rel, want_mode in (("/var/lib/telma", "755"), ("/var/lib/telma/smoke", "755"), ("/var/lib/telma/smoke/deploys.jsonl", "644")):
+            if local:
+                st = os.stat(root + rel)
+                got = f"{st.st_mode & 0o7777:o}"
+                owner_ok = st.st_uid == os.getuid()
+            else:
+                out = subprocess.run([*sh, f"stat -c '%U %a' {shlex.quote(root + rel)}"], capture_output=True, text=True).stdout.split()
+                got, owner_ok = (out[1] if len(out) == 2 else ""), out[:1] == ["root"]
+            check(f"log: {rel} is {want_mode} and root's", got == want_mode and owner_ok, f"{got}, owner ok: {owner_ok}")
+        if not local:  # as root, a log that belongs to another user must be refused (the local rehearsal can't chown)
+            subprocess.run([*sh, f"chown {ids[0]}:{ids[1]} {shlex.quote(root + '/var/lib/telma/smoke/deploys.jsonl')}"], capture_output=True)
+            r = host_script("deploy_host.py", request(action="log", log_dir=log_dir, line={"event": "deployed", "commit": "3" * 40}), local)
+            check("log: a log that is not root's: refused, exit 4", r.returncode == 4, f"{r.returncode}: {r.stderr.strip()[-300:]}")
 
         copy["stamp"], copy["files"][0]["was"] = "smoke-2", after["sha"]
         r = host_script("smoke_host.py", request(action="mark_running", ledger=LEDGER), local)

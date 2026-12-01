@@ -174,7 +174,8 @@ def private_values():
     common = Path(git("rev-parse", "--git-common-dir").stdout.decode().strip())
     path = (REPO / common if not common.is_absolute() else common) / "info" / "private-values"
     if not path.is_file():
-        raise Stop(f"{path} is missing: it holds the values redacted files need (OWNER_NAME=…)")
+        raise Stop(f"{path} is missing: it holds DEPLOY_TAGS=local or DEPLOY_TAGS=origin (always needed) "
+                   "and the values redacted files need (OWNER_NAME=…)")
     values = {}
     for line in path.read_text().splitlines():
         key, sep, value = line.partition("=")

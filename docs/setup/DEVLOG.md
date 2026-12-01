@@ -159,3 +159,8 @@
 - Left alone: `deploy.py` prints `git tag -f deployed … && git push -f origin deployed` when the
   `deployed` move is declined. It is unguarded and was already so; a follow-up could print
   `python3 vps/deploy.py --deployed` instead.
+- Third adversarial round: the by-hand `local` tag one-liner removes only its own temporary tag (named
+  after the deploy tag) and only after making it; a host log that can't be read at the end of a
+  deploy, or a Ctrl-C there, now warns and still numbers and prints the tag, where it had dropped
+  the tag step; the by-hand `deployed` line for a `local` clone is `python3 vps/deploy.py --deployed`,
+  the guarded move that also writes the log line.

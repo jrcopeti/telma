@@ -541,8 +541,9 @@ def move_origin(commit):
 def tag_commands(tag, head, msg):
     messages = " ".join(f"-m {shlex.quote(m)}" for m in msg)
     if local():  # annotated like make_ref's, and never over a ref that is already there
-        tmp = "telma-by-hand-tag"
-        return [f"git tag -a {tmp} {head[:7]} {messages} && git update-ref {drift.ref(tag)} {tmp} \"\" ; git tag -d {tmp}"]
+        tmp = "telma-by-hand-" + tag.replace("/", "-")  # its own name, so removing it can't touch another tag
+        return [f"git tag -a {tmp} {head[:7]} {messages} && "
+                f"{{ git update-ref {drift.ref(tag)} {tmp} \"\" ; git tag -d {tmp} ; }}"]
     return [f"git tag -a {tag} {head[:7]} {messages}", f"git push origin {tag}"]
 
 
@@ -566,6 +567,10 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
         print("\nstill to do:\n  " + "\n  ".join(steps))
     try:
         restore_refs()  # another clone's tag, logged while the prompts were open, takes its number
+    except (Exception, KeyboardInterrupt) as e:
+        print(f"\ndeploy: the host's deploy log could not be read ({e or type(e).__name__}); a tag another clone "
+              "logged meanwhile may share this number", file=sys.stderr)
+    try:
         tag = next_tag(f"{datetime.now(timezone.utc):%Y-%m-%d}")  # counted again here: the window since the start is long
     except Exception as e:
         tag = None
@@ -600,7 +605,7 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
              if local() else None)
     if code == 0:
         step(f"move {drift.TAG} to {head[:7]}?", lambda: move_deployed(head),
-             [f"git update-ref {drift.ref(drift.TAG)} {head[:7]}"] if local()
+             [f"python3 vps/deploy.py --deployed"] if local()  # the guarded move, which also logs it
              else [f"git tag -f {drift.TAG} {head[:7]} && git push -f origin {drift.TAG}"])
 
 

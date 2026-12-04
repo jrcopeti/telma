@@ -183,3 +183,20 @@
   host log line. This closes the "left alone" note in the 2b entry above.
 - `test_deploy_adversarial3` checks that the refused-push output names the guarded command and no
   force-push.
+
+## 2026-12-05: step 3a, placeholders
+
+- `{{HOME}}` and `{{USER}}` are filled in the manifest's host path and owner column, and in `SOUL.md`,
+  the config overrides, `jobs.overrides.yaml` and the job prompt. They come from `TELMA_USER`; a
+  different `HOME=` or `USER=` in the values file stops the run, so the files and the ssh user can't
+  disagree.
+- `{{KEY:default}}`: the key is upper case, digits allowed, and ends at the first colon, so the default
+  may hold colons (`…:free`). A value in the values file wins, else the default, else a stop.
+- A YAML file is read first and its string values filled afterwards, so a value with a quote or a
+  newline can't change the file's shape. The raw files stay valid YAML as long as each placeholder is quoted.
+- `MODEL`, `FALLBACK_1` and `FALLBACK_2` in the values file are refused when `DEPLOY_TAGS=origin` and
+  `origin` is `jrcopeti/telma` (ssh, ssh://, https, with or without `.git` or a trailing slash).
+- `deploy.py` prints the config commands filled. When the values file sets a model key, it prints the
+  model keys without `--eval-run` and says the chain is untested; a clone with none keeps the gate as
+  it was (step 7 settles what a user's update takes instead).
+- Nothing in the repo uses a placeholder yet beyond `{{OWNER_NAME}}`; 3b and 3c add them to the files.

@@ -56,7 +56,10 @@ TREE_SKIP = {"README.md", "LICENSE"}  # the template's credit, not deployed
 # Every Hermes install must be on one commit. A host with Telma alone (TELMA_SOLO=1) has only her own.
 INSTALLS = [f"{HOME}/.hermes/hermes-agent"] + ([] if SOLO else ["/home/ticket-bay-bot/.hermes/hermes-agent", "/opt/hermes-guard"])
 ENV_FILE = f"{HOME}/.hermes/.env"
-PLACEHOLDER = re.compile(r"\{\{([A-Z_]+)\}\}")
+# {{KEY}} or {{KEY:default}}: the key ends at the first colon (model IDs hold colons), digits allowed.
+PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z0-9_]*)(?::([^{}]*))?\}\}")
+MODEL_KEYS = ("MODEL", "FALLBACK_1", "FALLBACK_2")  # a value for one is the user's own chain
+OWNER_ORIGIN = re.compile(r"(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)jrcopeti/telma(?:\.git)?/?", re.I)
 
 # Runs on the host (or against DRIFT_HOST_ROOT) and prints one JSON object: stat and hashes only,
 # config.yaml's text (parsed locally, in memory), the named jobs' fields, the named .env lines.
@@ -157,6 +160,7 @@ def git(*args, check=True):
 def read_manifest():
     rows = []
     for n, line in enumerate((REPO / MANIFEST).read_text().splitlines(), 1):
+        line = fill_text(line, {"HOME": HOME, "USER": USER}, f"{MANIFEST}:{n}")
         fields = line.split("#", 1)[0].split()
         if not fields:
             continue
@@ -170,7 +174,9 @@ def read_manifest():
 
 
 def private_values():
-    """KEY=value lines from info/private-values in the common git dir, so worktrees share it."""
+    """KEY=value lines from info/private-values in the common git dir, so worktrees share it.
+    HOME and USER come from TELMA_USER; a different value in the file stops. A model value is
+    refused in the owner's own clone, where the model changes only in git, through the eval."""
     common = Path(git("rev-parse", "--git-common-dir").stdout.decode().strip())
     path = (REPO / common if not common.is_absolute() else common) / "info" / "private-values"
     if not path.is_file():
@@ -181,7 +187,19 @@ def private_values():
         key, sep, value = line.partition("=")
         if sep and not line.startswith("#"):
             values[key.strip()] = value.strip()
+    for key, want in (("HOME", HOME), ("USER", USER)):
+        if values.setdefault(key, want) != want:
+            raise Stop(f"{key}={values[key]} in info/private-values, but TELMA_USER={USER} makes it {want}")
+    if any(k in values for k in MODEL_KEYS) and owner_clone(values):
+        raise Stop("a model value (" + ", ".join(k for k in MODEL_KEYS if k in values) + ") in info/private-values: this is "
+                   "the owner's clone, where the model changes only in git, through the eval")
     return values
+
+
+def owner_clone(values):
+    """DEPLOY_TAGS=origin and origin is the owner's repo, in its ssh or https form."""
+    url = git("config", "--get", "remote.origin.url", check=False).stdout.decode().strip()
+    return values.get("DEPLOY_TAGS") == "origin" and bool(OWNER_ORIGIN.fullmatch(url))
 
 
 def deploy_tags():
@@ -200,13 +218,40 @@ def ref(name):
     return f"refs/{'tags' if deploy_tags() == 'origin' else 'telma'}/{name}"
 
 
-def filled(data, path, values):
-    """A redacted repo file with each {{KEY}} replaced from info/private-values."""
-    text = data.decode()
-    for key in PLACEHOLDER.findall(text):
-        if key not in values:
+def fill_text(text, values, path):
+    """text with each {{KEY}} or {{KEY:default}} replaced: the value if there is one, else the default."""
+    def one(m):
+        key, default = m.groups()
+        if key in values:
+            return values[key]
+        if default is None:
             raise Stop(f"{path} needs {key} in info/private-values")
-    return PLACEHOLDER.sub(lambda m: values[m.group(1)], text).encode()
+        return default
+    return PLACEHOLDER.sub(one, text)
+
+
+def filled(data, path, values):
+    """A redacted repo file with each placeholder filled from info/private-values."""
+    return fill_text(data.decode(), values, path).encode()
+
+
+def filled_yaml(data, path, values):
+    """Parsed YAML with each placeholder filled in its string values, after parsing, so a value can't
+    change the file's shape. Every placeholder in a YAML file is quoted, so the raw file parses."""
+    def walk(node):
+        if isinstance(node, str):
+            return fill_text(node, values, path)
+        if isinstance(node, list):
+            return [walk(n) for n in node]
+        if isinstance(node, dict):
+            return {k: walk(v) for k, v in node.items()}
+        return node
+    return walk(load_yaml(data, path))
+
+
+def user_chain(values):
+    """The model keys the values file sets: the user's own chain, untested."""
+    return [k for k in MODEL_KEYS if k in values]
 
 
 class Repo:
@@ -338,13 +383,13 @@ def check():
         data = repo.read(path, at_tag)
         if data is None:
             return None
-        want = load_yaml(data, path)
+        want = filled_yaml(data, path, values)
         if not all(isinstance(job, dict) for job in want.values()):
             raise Stop(f"{path}: every job is a map of its fields")
         for job in want.values():
             prompt = job.pop("prompt", None)
             text = repo.read(prompt, at_tag) if prompt else b""
-            job["prompt_sha"] = sha(text.decode().removesuffix("\n").encode()) if text is not None else None
+            job["prompt_sha"] = sha(fill_text(text.decode(), values, prompt).removesuffix("\n").encode()) if text is not None else None
         return want
 
     # Read every repo side first: a missing private value stops the check before ssh.
@@ -356,7 +401,7 @@ def check():
         elif mode == "redacted":
             wants.append((fill(repo.read(path), path), fill(repo.read(path, True), path)))
         elif mode == "subset":
-            wants.append(tuple(None if d is None else load_yaml(d, path)
+            wants.append(tuple(None if d is None else filled_yaml(d, path, values)
                                for d in (repo.read(path), repo.read(path, True))))
         elif mode == "jobs":
             wants.append((jobs_want(path, False), jobs_want(path, True)))

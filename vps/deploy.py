@@ -291,7 +291,7 @@ def ask(path):
 def overrides(rows):
     """The config overrides, from the manifest's subset line."""
     path = next((r["repo"] for r in rows.values() if r["mode"] == "subset"), None)
-    return drift.load_yaml((REPO / path).read_bytes(), path) if path else {}
+    return drift.filled_yaml((REPO / path).read_bytes(), path, drift.private_values()) if path else {}
 
 
 def config_commands(rows, gated):
@@ -346,7 +346,11 @@ def deploy(args):
             files.append(row)
             continue
         if row["mode"] == "subset":
-            gated = not args.eval_run
+            chain = drift.user_chain(drift.private_values())
+            gated = not args.eval_run and not chain  # a user's own chain needs no eval (docs/setup/PLAN.md)
+            if chain:
+                print(f"{path}: {', '.join(chain)} in info/private-values: this model chain is untested "
+                      "(the injection results differ by model); it is applied as set")
             if args.eval_run:
                 print(f"{path}: eval run on {check_eval_run(path, args.eval_run)}")
             print(f"{path}: config.yaml isn't written here. As agent, run the line of each key check-drift "

@@ -174,3 +174,12 @@
   deploy, or a Ctrl-C there, now warns and still numbers and prints the tag, where it had dropped
   the tag step; the by-hand `deployed` line for a `local` clone is `python3 vps/deploy.py --deployed`,
   the guarded move that also writes the log line.
+
+## 2026-12-04: the by-hand `deployed` line is the guarded move
+
+- `deploy.py` printed `git tag -f deployed … && git push -f origin deployed` in `origin` mode when the
+  `deployed` move was declined, and the same force-push in the message of a refused push. Both now print
+  `python3 vps/deploy.py --deployed`, which refuses to go backwards, leases origin's tag and writes the
+  host log line. This closes the "left alone" note in the 2b entry above.
+- `test_deploy_adversarial3` checks that the refused-push output names the guarded command and no
+  force-push.

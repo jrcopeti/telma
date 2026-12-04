@@ -79,7 +79,8 @@ class Failures(Base):
         self.reject("refs/tags/deployed")
         self.assertEqual(self.f.deploy("vps/a.sh", answers="y\ny\ny\n"), 0, self.f.out)
         tail = self.f.out.split("by hand, as needed:")[-1]
-        self.assertIn("python3 vps/deploy.py --deployed", tail, self.f.out)
+        by_hand = self.f.out.split("by hand:")[-1]
+        self.assertEqual(by_hand.count("python3 vps/deploy.py --deployed"), 1, self.f.out)
         self.assertNotIn("push -f origin deployed", self.f.out, "the by-hand line is the unguarded force-push")
         self.assertNotIn("git tag -a", tail, "the tag is already pushed; the by-hand list re-offers creating it\n" + self.f.out)
 

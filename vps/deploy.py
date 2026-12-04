@@ -535,8 +535,7 @@ def move_origin(commit):
     git("tag", "-f", drift.TAG, commit)
     force = f"--force-with-lease={ref}:{raw}" if raw else "--no-force-with-lease"
     if git("push", "-q", force, "origin", ref, check=False).returncode:
-        raise Stop(f"{drift.TAG} is on {commit[:7]} here, not pushed (origin's moved, or refused): "
-                   "python3 vps/deploy.py --deployed")
+        raise Stop(f"{drift.TAG} is on {commit[:7]} here, not pushed (origin's moved, or refused)")
     print(f"{drift.TAG} on {commit[:7]}, pushed")
     return True
 
@@ -608,7 +607,7 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
              if local() else None)
     if code == 0:
         step(f"move {drift.TAG} to {head[:7]}?", lambda: move_deployed(head),
-             ["python3 vps/deploy.py --deployed"])  # the guarded move, which also logs it, in both modes
+             ["python3 vps/deploy.py --deployed"])  # the guarded move, which also logs it
 
 
 def deployed_now():

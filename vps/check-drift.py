@@ -164,7 +164,7 @@ def git(*args, check=True):
 def read_manifest():
     rows = []
     for n, line in enumerate((REPO / MANIFEST).read_text().splitlines(), 1):
-        fields = fill_text(line.split("#", 1)[0], {"HOME": HOME, "USER": USER}, f"{MANIFEST}:{n}").split()
+        fields = [fill_text(f, {"HOME": HOME, "USER": USER}, f"{MANIFEST}:{n}") for f in line.split("#", 1)[0].split()]  # split first: a value with a space stays one field
         if not fields:
             continue
         if len(fields) != 6 or fields[2] not in MODES:

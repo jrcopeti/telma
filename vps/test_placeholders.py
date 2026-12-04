@@ -189,6 +189,15 @@ class Strictness(unittest.TestCase):
         self.f.run(TELMA_SOLO="1")
         self.assertEqual(self.f.code, 0, self.f.out)
 
+    def test_a_default_with_a_space_in_the_manifest_stops_naming_the_placeholder_not_the_field_count(self):
+        manifest = self.f.repo / "vps/deploy.manifest"
+        manifest.write_text(manifest.read_text().replace("vps/a.sh  {{HOME}}/h/a.sh", "vps/a.sh  {{HOME}}/{{DIR:h dir}}/a.sh", 1))
+        self.f.commit()
+        self.f.run(TELMA_SOLO="1")
+        self.assertEqual(self.f.code, 2, self.f.out)
+        self.assertIn("isn't a placeholder", self.f.out)
+        self.assertNotIn("want repo path", self.f.out)
+
     def test_a_brace_default_or_unclosed_placeholder_stops_instead_of_going_raw(self):
         for text in ("a {{M:x}y}} b\n", "a {{M:x b\n", "a {{KEY1:}} {{Z}}\n"):
             self.f.write_repo({"vps/SOUL.md": text})

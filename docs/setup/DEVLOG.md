@@ -212,3 +212,6 @@
   yields a string, so it can't stand for a number; `{{UPPER:text}}` in prose is a placeholder; any one
   model key in the values file ungates the model keys (a user's chain needs no eval; step 7 settles
   what a user's update takes instead).
+- Second review: the manifest line is split into fields before it is filled, so a filled value can never
+  move a field boundary. A space in a manifest default isn't supported: it stops naming the placeholder,
+  not the field count. The README says an ssh host alias for `origin` isn't resolved.

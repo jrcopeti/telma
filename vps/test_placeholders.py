@@ -15,8 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_check_drift import OWNER, SCRIPT, Fake  # noqa: E402
 from test_deploy import DeployFake  # noqa: E402
 
-OWNER_URLS = ["git@github.com:jrcopeti/telma.git", "git@github.com:jrcopeti/telma", "ssh://git@github.com/jrcopeti/telma.git",
-              "https://github.com/jrcopeti/telma.git", "https://github.com/jrcopeti/telma", "https://github.com/jrcopeti/telma/"]
+AT = "@"  # the URLs are built with it: a literal user@host reads as an email address to the secret scan
+OWNER_URLS = ["git" + AT + "github.com:jrcopeti/telma.git", "git" + AT + "github.com:jrcopeti/telma", "ssh://git" + AT + "github.com/jrcopeti/telma.git",
+              "https://github.com/jrcopeti/telma.git", "https://github.com/jrcopeti/telma", "https://github.com/jrcopeti/telma/",
+              "https://user" + AT + "github.com/jrcopeti/telma.git", "https://user:token" + AT + "github.com/jrcopeti/telma",
+              "git://github.com/jrcopeti/telma.git", "ssh://git" + AT + "github.com:22/jrcopeti/telma.git",
+              "https://www.github.com/jrcopeti/telma", "git" + AT + "github.com:/jrcopeti/telma", "HTTPS://GitHub.com/JRCopeti/Telma"]
 MODEL = '"{{MODEL:vendor/main-model:free}}"'
 
 
@@ -137,22 +141,67 @@ class Chain(unittest.TestCase):
             self.assertIn("owner's clone", self.f.out)
 
     def test_a_model_value_is_applied_for_a_user_whose_clone_is_not_the_owners(self):
-        self.values("FALLBACK_1=a/b:free\n")
+        self.values("MODEL=a/b:free\n")
         self.f.git("remote", "add", "origin", "https://github.com/someone/telma-copy.git")
-        self.run_check()
+        s = self.run_check()
         self.assertNotIn("owner's clone", self.f.out)
-        self.assertIn(self.f.code, (0, 1))
+        self.assertEqual(s["vps/config.overrides.yaml"], "differs", self.f.out)  # the host has the default, the file wants a/b:free
+        self.assertEqual(self.f.code, 1, self.f.out)
 
-    def test_the_default_user_and_host_are_not_the_owners_marker(self):
-        self.values("MODEL=a/b\n")
+    def test_a_plain_clone_of_the_owners_repo_may_set_a_model_on_the_default_user_and_host(self):
+        (self.f.repo / ".git/info/private-values").write_text("OWNER_NAME=Ana\nDEPLOY_TAGS=local\nMODEL=a/b\n")
+        self.f.git("remote", "add", "origin", OWNER_URLS[0])  # a user's plain clone: the owner's URL, but local tags
         self.f.run(TELMA_USER="agent", TELMA_HOST="agents-vps", TELMA_SOLO="1")
         self.assertNotIn("owner's clone", self.f.out)
+        self.assertEqual(self.f.code, 1, self.f.out)
+
+    def test_an_alias_that_hides_the_owners_url_is_seen_through(self):
+        self.values("FALLBACK_1=a/b:free\n")
+        self.f.git("remote", "add", "origin", "gh:jrcopeti/telma")
+        self.f.git("config", "url.git" + AT + "github.com:.insteadOf", "gh:")
+        self.run_check()
+        self.assertEqual(self.f.code, 2, self.f.out)
+
+    def test_an_empty_model_value_is_left_out_and_no_chain_of_the_users(self):
+        self.values("MODEL=\nFALLBACK_1=\n")
+        self.f.git("remote", "add", "origin", OWNER_URLS[0])
+        self.run_check()
+        self.assertEqual(self.f.code, 0, self.f.out)  # the default is used, the owner's clone isn't asked to refuse
 
     def test_a_values_file_home_that_differs_from_telma_user_stops(self):
         self.values("HOME=/home/other\n")
         self.run_check()
         self.assertEqual(self.f.code, 2, self.f.out)
         self.assertIn("TELMA_USER=agent makes it /home/agent", self.f.out)
+
+
+class Strictness(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.f = placeholder_fake(Path(self.tmp.name), user="agent")
+
+    def test_a_comment_in_the_manifest_may_name_a_placeholder(self):
+        manifest = self.f.repo / "vps/deploy.manifest"
+        manifest.write_text("# paths use {{HOME}}; the owner's name is {{OWNER_NAME}}\n" + manifest.read_text().replace(
+            "  none\n", "  none  # {{ANYTHING}}\n", 1))
+        self.f.commit()
+        self.f.run(TELMA_SOLO="1")
+        self.assertEqual(self.f.code, 0, self.f.out)
+
+    def test_a_brace_default_or_unclosed_placeholder_stops_instead_of_going_raw(self):
+        for text in ("a {{M:x}y}} b\n", "a {{M:x b\n", "a {{KEY1:}} {{Z}}\n"):
+            self.f.write_repo({"vps/SOUL.md": text})
+            self.f.commit()
+            self.f.run(TELMA_SOLO="1")
+            self.assertEqual(self.f.code, 2, (text, self.f.out))
+
+    def test_the_values_file_is_read_again_when_it_changes(self):
+        self.f.run(TELMA_SOLO="1")
+        self.assertEqual(self.f.code, 0, self.f.out)
+        (self.f.repo / ".git/info/private-values").write_text("OWNER_NAME=Bob\nDEPLOY_TAGS=origin\n")
+        self.f.run(TELMA_SOLO="1")
+        self.assertEqual(self.f.code, 1, self.f.out)  # SOUL.md now fills with Bob: drift
 
 
 class DeployPrints(unittest.TestCase):

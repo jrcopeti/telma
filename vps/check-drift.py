@@ -59,7 +59,11 @@ ENV_FILE = f"{HOME}/.hermes/.env"
 # {{KEY}} or {{KEY:default}}: the key ends at the first colon (model IDs hold colons), digits allowed.
 PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z0-9_]*)(?::([^{}]*))?\}\}")
 MODEL_KEYS = ("MODEL", "FALLBACK_1", "FALLBACK_2")  # a value for one is the user's own chain
-OWNER_ORIGIN = re.compile(r"(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)jrcopeti/telma(?:\.git)?/?", re.I)
+# Any form of the owner's repo URL: scheme, credentials, port and www. are dropped before the match.
+GITHUB_URL = re.compile(r"(?:[a-z+]+://)?(?:[^/]*@)?(?:www\.)?github\.com(?::\d+(?=/))?[:/]+(.*)", re.I)
+OWNER_REPO = "jrcopeti/telma"
+# Text that starts like a placeholder, so one that doesn't match PLACEHOLDER is a mistake, not prose.
+PLACEHOLDER_START = re.compile(r"\{\{[A-Z]")
 
 # Runs on the host (or against DRIFT_HOST_ROOT) and prints one JSON object: stat and hashes only,
 # config.yaml's text (parsed locally, in memory), the named jobs' fields, the named .env lines.
@@ -160,8 +164,7 @@ def git(*args, check=True):
 def read_manifest():
     rows = []
     for n, line in enumerate((REPO / MANIFEST).read_text().splitlines(), 1):
-        line = fill_text(line, {"HOME": HOME, "USER": USER}, f"{MANIFEST}:{n}")
-        fields = line.split("#", 1)[0].split()
+        fields = fill_text(line.split("#", 1)[0], {"HOME": HOME, "USER": USER}, f"{MANIFEST}:{n}").split()
         if not fields:
             continue
         if len(fields) != 6 or fields[2] not in MODES:
@@ -173,19 +176,29 @@ def read_manifest():
     return rows
 
 
+_cache = {}  # (path, mtime, size) -> the checked values: the file is read, and git asked, once per run
+
+
 def private_values():
     """KEY=value lines from info/private-values in the common git dir, so worktrees share it.
-    HOME and USER come from TELMA_USER; a different value in the file stops. A model value is
-    refused in the owner's own clone, where the model changes only in git, through the eval."""
-    common = Path(git("rev-parse", "--git-common-dir").stdout.decode().strip())
-    path = (REPO / common if not common.is_absolute() else common) / "info" / "private-values"
+    A key with no value is left out. HOME and USER come from TELMA_USER; a different value in the
+    file stops. A model value is refused in the owner's own clone, where the model changes only in
+    git, through the eval."""
+    if "common" not in _cache:
+        common = Path(git("rev-parse", "--git-common-dir").stdout.decode().strip())
+        _cache["common"] = (REPO / common if not common.is_absolute() else common) / "info" / "private-values"
+    path = _cache["common"]
     if not path.is_file():
         raise Stop(f"{path} is missing: it holds DEPLOY_TAGS=local or DEPLOY_TAGS=origin (always needed) "
                    "and the values redacted files need (OWNER_NAME=…)")
+    stat = path.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    if _cache.get("stamp") == stamp:
+        return dict(_cache["values"])
     values = {}
     for line in path.read_text().splitlines():
         key, sep, value = line.partition("=")
-        if sep and not line.startswith("#"):
+        if sep and not line.startswith("#") and value.strip():
             values[key.strip()] = value.strip()
     for key, want in (("HOME", HOME), ("USER", USER)):
         if values.setdefault(key, want) != want:
@@ -193,13 +206,19 @@ def private_values():
     if any(k in values for k in MODEL_KEYS) and owner_clone(values):
         raise Stop("a model value (" + ", ".join(k for k in MODEL_KEYS if k in values) + ") in info/private-values: this is "
                    "the owner's clone, where the model changes only in git, through the eval")
-    return values
+    _cache.update(stamp=stamp, values=values)
+    return dict(values)
 
 
 def owner_clone(values):
-    """DEPLOY_TAGS=origin and origin is the owner's repo, in its ssh or https form."""
-    url = git("config", "--get", "remote.origin.url", check=False).stdout.decode().strip()
-    return values.get("DEPLOY_TAGS") == "origin" and bool(OWNER_ORIGIN.fullmatch(url))
+    """DEPLOY_TAGS=origin and origin is the owner's repo, in any form of its URL, as configured or after
+    git's own url.<base>.insteadOf rewrite. A user's plain clone has the same origin but DEPLOY_TAGS=local."""
+    if values.get("DEPLOY_TAGS") != "origin":
+        return False
+    urls = [git(*args, check=False).stdout.decode().strip()
+            for args in (("config", "--get", "remote.origin.url"), ("ls-remote", "--get-url", "origin"))]
+    return any((m := GITHUB_URL.fullmatch(u)) and m.group(1).strip("/").removesuffix(".git").lower() == OWNER_REPO
+               for u in urls)
 
 
 def deploy_tags():
@@ -227,6 +246,8 @@ def fill_text(text, values, path):
         if default is None:
             raise Stop(f"{path} needs {key} in info/private-values")
         return default
+    if len(PLACEHOLDER_START.findall(text)) != len(PLACEHOLDER.findall(text)):
+        raise Stop(f"{path} has a {{{{ that isn't a placeholder ({{{{KEY}}}} or {{{{KEY:default}}}}, a default without braces)")
     return PLACEHOLDER.sub(one, text)
 
 

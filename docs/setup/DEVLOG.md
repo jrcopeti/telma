@@ -200,3 +200,15 @@
   model keys without `--eval-run` and says the chain is untested; a clone with none keeps the gate as
   it was (step 7 settles what a user's update takes instead).
 - Nothing in the repo uses a placeholder yet beyond `{{OWNER_NAME}}`; 3b and 3c add them to the files.
+
+- Review round (code review and an adversarial agent), fixed: the owner's clone is matched on any form of
+  origin's URL (credentials, a port, `git://`, `www.`, a leading slash, case), as configured and after
+  git's `insteadOf`; `DEPLOY_TAGS=local` is still not the owner's clone on purpose, since a user's plain
+  clone has the same origin; a manifest comment is cut before filling, so it may name a placeholder; a
+  key with an empty value is left out of the values; a `{{` that isn't a placeholder (a brace in a
+  default, an unclosed one) stops instead of reaching a file raw; the values file is read once per run
+  and again when it changes.
+- Known and left: a placeholder in a YAML key isn't filled (values only); a quoted placeholder always
+  yields a string, so it can't stand for a number; `{{UPPER:text}}` in prose is a placeholder; any one
+  model key in the values file ungates the model keys (a user's chain needs no eval; step 7 settles
+  what a user's update takes instead).

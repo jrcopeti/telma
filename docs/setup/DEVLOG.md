@@ -175,7 +175,7 @@
   the tag step; the by-hand `deployed` line for a `local` clone is `python3 vps/deploy.py --deployed`,
   the guarded move that also writes the log line.
 
-## 2026-12-04 The by-hand `deployed` line is the guarded move
+## 2026-12-04: the by-hand `deployed` line is the guarded move
 
 - `deploy.py` printed `git tag -f deployed … && git push -f origin deployed` in `origin` mode when the
   `deployed` move was declined, and the same force-push in the message of a refused push. Both now print

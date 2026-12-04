@@ -9,6 +9,10 @@ so cron-alert posts one `test-session` alert per check. Exit 0 when everything i
 instead of the VPS (the tests). TELMA_HOST (default agents-vps) and TELMA_USER (default agent) name
 the host and the agent user; deploy.py, smoke-deploy.py and evals/ read them from here. TELMA_SOLO=1
 says the host has Telma alone: only her Hermes install is compared, not the bot's or /opt/hermes-guard.
+DEPLOY_TAGS in info/private-values (required) says where the deploy record lives: `origin` is the
+`deployed` and `deploy/<date>-<n>` tags, pushed to origin; `local` is refs/telma/deployed and
+refs/telma/deploy/<date>-<n>, kept in this clone and never pushed. The check reads `deployed` from
+whichever the setting names.
 """
 import hashlib
 import json
@@ -170,13 +174,30 @@ def private_values():
     common = Path(git("rev-parse", "--git-common-dir").stdout.decode().strip())
     path = (REPO / common if not common.is_absolute() else common) / "info" / "private-values"
     if not path.is_file():
-        raise Stop(f"{path} is missing: it holds the values redacted files need (OWNER_NAME=…)")
+        raise Stop(f"{path} is missing: it holds DEPLOY_TAGS=local or DEPLOY_TAGS=origin (always needed) "
+                   "and the values redacted files need (OWNER_NAME=…)")
     values = {}
     for line in path.read_text().splitlines():
         key, sep, value = line.partition("=")
         if sep and not line.startswith("#"):
             values[key.strip()] = value.strip()
     return values
+
+
+def deploy_tags():
+    """`origin` or `local`: where the deploy record lives. Required, so a new clone never quietly
+    records another way than its owner meant."""
+    value = private_values().get("DEPLOY_TAGS")
+    if value not in ("local", "origin"):
+        raise Stop("DEPLOY_TAGS in info/private-values must be local or origin "
+                   f"(it is {'missing' if value is None else repr(value)}): origin keeps the deploy record in tags "
+                   "pushed to origin, local keeps it in this clone's refs/telma/")
+    return value
+
+
+def ref(name):
+    """The full ref for a record name (`deployed`, `deploy/<date>-<n>`) under the DEPLOY_TAGS setting."""
+    return f"refs/{'tags' if deploy_tags() == 'origin' else 'telma'}/{name}"
 
 
 def filled(data, path, values):
@@ -189,10 +210,11 @@ def filled(data, path, values):
 
 
 class Repo:
-    """A repo file now (the checkout) or at the `deployed` tag; None when absent."""
+    """A repo file now (the checkout) or at `deployed`; None when absent."""
 
     def __init__(self):
-        self.tagged = git("rev-parse", "-q", "--verify", f"refs/tags/{TAG}", check=False).returncode == 0
+        self.ref = ref(TAG)
+        self.tagged = git("rev-parse", "-q", "--verify", self.ref, check=False).returncode == 0
 
     def read(self, path, at_tag=False):
         if not at_tag:
@@ -200,12 +222,12 @@ class Repo:
             return p.read_bytes() if p.is_file() else None
         if not self.tagged:
             return None
-        r = git("show", f"{TAG}:{path}", check=False)
+        r = git("show", f"{self.ref}:{path}", check=False)
         return r.stdout if r.returncode == 0 else None
 
     def tree(self, folder, at_tag=False):
         """Relative path -> bytes, tracked files only, the template's credit left out."""
-        args = ["ls-tree", "-rz", "--name-only", TAG, "--", folder] if at_tag else ["ls-files", "-z", "--", folder]
+        args = ["ls-tree", "-rz", "--name-only", self.ref, "--", folder] if at_tag else ["ls-files", "-z", "--", folder]
         names = [n for n in git(*args).stdout.decode().split("\0") if n]
         rel = [n[len(folder):] for n in names]
         return {r: self.read(folder + r, at_tag) for r in rel if r not in TREE_SKIP}
@@ -305,7 +327,7 @@ def check():
         raise Stop("PyYAML is missing: pip install pyyaml")
     rows = read_manifest()
     refuse_foreign_home(rows)
-    values = private_values() if any(r["mode"] == "redacted" for r in rows) else {}
+    values = private_values()
     repo = Repo()
 
     def fill(data, path):
@@ -422,7 +444,7 @@ def check():
     print(f"{'hermes':<44} {hermes}")
     print(f"{'hooks':<44} {hooks}")
     drift = [s for s, _ in lines if s != "in sync"]
-    tag = git("rev-parse", "--short", TAG, check=False).stdout.decode().strip() if repo.tagged else "none"
+    tag = git("rev-parse", "--short", repo.ref, check=False).stdout.decode().strip() if repo.tagged else "none"
     print(f"summary: {len(lines) - len(drift)} of {len(lines)} in sync, hermes {hermes.split()[0].rstrip(':')}, "
           f"hooks {'ok' if hooks == 'ok' else 'not ok'}, {TAG} {tag}")
     return 0 if not drift and hermes.startswith("ok") and hooks == "ok" else 1

@@ -34,8 +34,8 @@ def run_line(commit, **soul):
 class DeployFake(Fake):
     """Fake's repo and host, plus deploy.py, a hook, an origin to push to and her cron ledger."""
 
-    def __init__(self, tmp):
-        super().__init__(tmp)
+    def __init__(self, tmp, tags="origin"):
+        super().__init__(tmp, tags=tags)
         shutil.copy(SCRIPT, self.repo / "vps/deploy.py")
         shutil.copytree(SCRIPT.parent / "remote", self.repo / "vps/remote")
         m = self.repo / "vps/deploy.manifest"

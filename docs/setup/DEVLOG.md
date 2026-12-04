@@ -6,6 +6,7 @@
 |---|---|---|
 | `docs/setup-plan` | 1 | merged |
 | `feat/setup-2-host-user-env` | 2 | merged (#122) |
+| `feat/setup-2b-deploy-tags` | 2b | code and tests done; PR open |
 | `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | merged (#121) |
 
 ## 2026-11-27: design
@@ -131,3 +132,45 @@
   `smoke-deploy.py` has run the copy's host side.
 - Step 2b is next. It needs the owner's yes to add `DEPLOY_TAGS=origin` to the values file and to create
   `/var/lib/telma/` on the host; not given yet.
+
+## 2026-12-01: step 2b, code
+
+- `DEPLOY_TAGS` is read from `info/private-values` through `drift.deploy_tags()` and `drift.ref()`, so
+  `check-drift.py` and `deploy.py` share it; both stop without it. The private values file is now
+  read on every check, not only when a redacted file needs it.
+- `local` keeps the record in `refs/telma/`. The deploy tag is an annotated tag object made with
+  `git mktag` and `update-ref`, so it carries the same message as an `origin` tag; `deployed` is a plain
+  ref. A `local` run fetches `main` with `--no-tags`, so no tag of origin's comes in beside it.
+- `deploy_host.py` got two actions, `log` and `readlog`. The folders are made 755 by root and the file
+  644; the last two folders and the file must be the process's own and closed to others' writes, and a
+  link anywhere on the path stops the run.
+- Lines: `deploy` (after the copy), `tag` (once made), `deployed` (each move). A failed write is
+  printed with its line and does not undo the copy. A run restores from `tag` and `deployed` lines
+  only, and only for commits on `origin/main`; `origin` mode restores locally and never pushes, and
+  skips a tag origin already has.
+- The owner said yes to `DEPLOY_TAGS=origin` in the values file, and it is there. Not done: nothing was
+  run against the live host, so `/var/lib/telma/` doesn't exist yet; the owner's next deploy makes it
+  and writes the first line, and runs the new folder code on the host's Python for the first time.
+- Adversarial review of the code (a fresh agent, 18 tests in `vps/test_adversarial_2b.py`) found no
+  broken criterion. Fixed: a restore line that can't be made (an empty or NUL message) is skipped, not
+  fatal, since the log is root's and append-only; deploy tag names take ASCII digits only; a torn last
+  log line no longer swallows the next event; `..` in the log folder is refused; the folders are
+  `fchmod`ed on the opened fd, not `chmod` with `follow_symlinks=False`, which some Linux builds lack.
+- Owner's call on the one open finding: `--deployed` finds `deployed` already on HEAD and, when the
+  host's log has no `deployed` line for that commit, writes it (once; a log it can't read adds
+  nothing). A failed write is then retried by `--deployed` alone.
+- Second adversarial round and the code review's fixes: the by-hand note moved out of the command list
+  (a `#` line with an apostrophe breaks a paste into zsh without interactive comments, the macOS
+  default) and is printed after it, for `local` only, since an `origin` tag pushed by hand does come
+  back from origin; the by-hand `local` tag is annotated and refuses a name already taken, like
+  `make_ref`; the end of a deploy restores from the log again before it numbers the tag, so a tag
+  another clone logged meanwhile takes its number (a few seconds' window remains, and `origin` mode
+  is covered by the failing push); an existing log folder left closed is opened to 755.
+- Left alone: `deploy.py` prints `git tag -f deployed … && git push -f origin deployed` when the
+  `deployed` move is declined. It is unguarded and was already so; a follow-up could print
+  `python3 vps/deploy.py --deployed` instead.
+- Third adversarial round: the by-hand `local` tag one-liner removes only its own temporary tag (named
+  after the deploy tag) and only after making it; a host log that can't be read at the end of a
+  deploy, or a Ctrl-C there, now warns and still numbers and prints the tag, where it had dropped
+  the tag step; the by-hand `deployed` line for a `local` clone is `python3 vps/deploy.py --deployed`,
+  the guarded move that also writes the log line.

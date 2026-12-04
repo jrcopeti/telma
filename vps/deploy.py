@@ -8,8 +8,8 @@ jobs and skills it prints how they change instead. It shows each file's diff and
 file, copying nothing until all are answered. The copy is one ssh call (remote/deploy_host.py): each
 file staged to a temp name in its folder with its owner and mode, the old one kept in
 ~/.hermes/deploy-backups/<time>/, then, if no job of hers is running, every file swapped in at once.
-Then check-drift.py runs (its hooks doctor posts one test-session alert) and the script prints what
-each file still needs. Last it offers the deploy's tag, deploy/<day>-<n> (annotated: the files, the
+Then the host's deploy log gets the deploy's line, and check-drift.py runs (its hooks doctor posts
+one test-session alert) and the script prints what each file still needs. Last it offers the deploy's tag, deploy/<day>-<n> (annotated: the files, the
 backup folder, the check's summary line), and, when the check was in sync, `deployed`, each after
 the owner's yes and only the owner's: no, q or end of input print the commands to run by hand. It
 never restarts, rebuilds or runs a job. `python3 vps/deploy.py --deployed` re-checks now and offers
@@ -19,6 +19,12 @@ Exit 0 after a copy the check finds in sync, 1 when it finds drift, 2 when nothi
 every answer no, nothing to copy), 3 when the copy may have run part way (an error or Ctrl-C during it;
 no tag is offered then), 4 when the copy ran but the check couldn't finish. DRIFT_HOST_ROOT=<folder>
 deploys to a fake host folder instead of the VPS (the tests, which answer through a pseudo-terminal).
+
+Where the record lives is DEPLOY_TAGS in info/private-values, required: `origin` pushes the `deployed` and
+`deploy/<day>-<n>` tags to origin; `local` keeps them as refs/telma/deployed and refs/telma/deploy/<day>-<n>
+in this clone and never reads or pushes origin's. Either way the host keeps one JSON line per event in
+/var/lib/telma/<user>/deploys.jsonl (root's, readable by the agent user, not writable), and each run first
+brings back any ref of the record missing here, from commits on origin/main only, before it numbers a tag.
 """
 import argparse
 import base64
@@ -70,21 +76,135 @@ def remote(request):
     return subprocess.run(cmd, input=json.dumps({**request, "root": root()}), capture_output=True, text=True)
 
 
-def next_tag(day):
-    """deploy/<day>-<n>, n one past the highest taken here or on origin."""
+LOG_DIR = f"/var/lib/telma/{drift.USER}"
+TAG_NAME = re.compile(r"deploy/[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+")
+SHA40 = re.compile(r"[0-9a-f]{40}")
+
+
+def local():
+    return drift.deploy_tags() == "local"
+
+
+def tag_numbers(day):
+    """The numbers taken for deploy/<day>-<n>: here, and on origin too when the record is origin's."""
     pattern = f"deploy/{day}-*"
-    remote_tags = git("ls-remote", "--tags", "origin", f"refs/tags/{pattern}", check=False)
-    if remote_tags.returncode:
-        raise Stop("git ls-remote origin failed: the deploy tag's number needs origin's tags")
-    taken = git("tag", "-l", pattern).stdout.decode().split()
-    taken += [line.split("refs/tags/")[1].removesuffix("^{}") for line in remote_tags.stdout.decode().splitlines()]
-    numbers = [int(m.group(1)) for t in taken if (m := re.fullmatch(rf"deploy/{day}-(\d+)", t))]
-    return f"deploy/{day}-{max(numbers, default=0) + 1}"
+    taken = git("for-each-ref", "--format=%(refname)", drift.ref(pattern)).stdout.decode().split()
+    if not local():
+        remote_tags = git("ls-remote", "--tags", "origin", f"refs/tags/{pattern}", check=False)
+        if remote_tags.returncode:
+            raise Stop("git ls-remote origin failed: the deploy tag's number needs origin's tags")
+        taken += [line.split("\t")[1].removesuffix("^{}") for line in remote_tags.stdout.decode().splitlines()]
+    names = [t.split("/", 2)[2] for t in taken]  # refs/<tags|telma>/deploy/... -> deploy/...
+    return [int(m.group(1)) for t in names if (m := re.fullmatch(rf"deploy/{day}-([0-9]+)", t))]
+
+
+def next_tag(day):
+    """deploy/<day>-<n>, n one past the highest taken."""
+    return f"deploy/{day}-{max(tag_numbers(day), default=0) + 1}"
+
+
+def host_log(line):
+    """Appends one event to the host's deploy log. Never raises: the copy already ran, so a failure is
+    printed, with the line, to put in by hand."""
+    line = {"at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **line}
+    try:
+        r = remote({"action": "log", "log_dir": LOG_DIR, "line": line})
+        if r.returncode:
+            raise Stop(r.stderr.strip()[-300:])
+    except (Exception, KeyboardInterrupt) as e:
+        print(f"deploy: the host's deploy log was not written ({e or type(e).__name__}); the record here is "
+              f"complete, but a lost clone could not bring this back. The line: {json.dumps(line)}", file=sys.stderr)
+        return False
+    return True
+
+
+def make_ref(name, commit, msg):
+    """The record's ref `name` on commit, annotated with msg when it is a deploy tag. Origin's are
+    refs/tags (git tag -a); local ones sit outside refs/tags, so a fetch of origin's tags never meets them."""
+    full = drift.ref(name)
+    if not local():
+        git("tag", *([] if name == drift.TAG else ["-a"]), name, commit, *[a for m in msg for a in ("-m", m)])
+        return
+    if name == drift.TAG:
+        git("update-ref", full, commit)
+        return
+    who = git("var", "GIT_COMMITTER_IDENT").stdout.decode().strip()
+    body = f"object {commit}\ntype commit\ntag {name}\ntagger {who}\n\n" + "\n".join(msg) + "\n"
+    made = subprocess.run(["git", "mktag"], cwd=REPO, input=body.encode(), capture_output=True)
+    if made.returncode:
+        raise Stop(f"git mktag: {made.stderr.decode().strip()}")
+    git("update-ref", full, made.stdout.decode().strip(), "")  # "": only if the ref isn't there yet
+
+
+def restore_refs():
+    """Brings back the record's refs that this clone lacks, from the host's log: each deploy tag that
+    was made, and `deployed` when it is missing. Only commits reachable from origin/main come back (the
+    agent user can't write the log, but a line is checked all the same); a refused line is named."""
+    r = remote({"action": "readlog", "log_dir": LOG_DIR})
+    if r.returncode:
+        raise Stop(f"reading the host's deploy log failed ({r.returncode}): {r.stderr.strip()[-300:]}")
+    try:
+        lines = json.loads(r.stdout)["lines"]
+    except (ValueError, KeyError, TypeError):
+        raise Stop("the host's reply isn't the log reader's JSON")
+    main = "refs/remotes/origin/main"
+    on_main = {}  # commit -> whether origin/main has it: each commit is asked once, however often the log names it
+    back, deployed = [], None
+    for text in lines:
+        try:
+            e = json.loads(text)
+            kind, commit = e["event"], e["commit"]
+            if kind not in ("tag", "deployed") or not isinstance(commit, str) or not SHA40.fullmatch(commit):
+                continue  # a deploy line is history only
+            if kind == "tag":
+                msg = e["message"]
+                if not (isinstance(e["tag"], str) and TAG_NAME.fullmatch(e["tag"])
+                        and isinstance(msg, list) and msg and all(isinstance(m, str) and "\0" not in m for m in msg)):
+                    raise ValueError
+        except (ValueError, KeyError, TypeError):
+            print(f"deploy log: a line that isn't an event of the record, skipped: {text[:80]!r}", file=sys.stderr)
+            continue
+        if commit not in on_main:
+            on_main[commit] = not (git("cat-file", "-e", f"{commit}^{{commit}}", check=False).returncode
+                                   or git("merge-base", "--is-ancestor", commit, main, check=False).returncode)
+        if not on_main[commit]:
+            print(f"deploy log: {kind} line for {commit[:7]} refused: not on origin/main, or not in this clone (a shallow clone lacks it)", file=sys.stderr)
+            continue
+        if kind == "tag":
+            back.append((e["tag"], commit, msg))
+        else:
+            deployed = commit
+    def present(name):
+        """Here, or on origin when the record is origin's (a clone that hasn't fetched it yet)."""
+        if git("rev-parse", "-q", "--verify", drift.ref(name), check=False).returncode == 0:
+            return True
+        if local():
+            return False
+        listed = git("ls-remote", "origin", drift.ref(name), check=False)
+        if listed.returncode:
+            raise Stop(f"git ls-remote origin {drift.ref(name)} failed")
+        return bool(listed.stdout)
+
+    restored = []
+    for name, commit, msg in back:
+        if present(name):  # a failed ls-remote stops the run: the numbers need origin
+            continue
+        try:
+            make_ref(name, commit, msg)
+            restored.append(name)
+        except Exception as e:  # one line that can't be made never blocks every later deploy
+            print(f"deploy log: {name} could not be restored, skipped: {e}", file=sys.stderr)
+    if deployed and not present(drift.TAG):
+        make_ref(drift.TAG, deployed, [])
+        restored.append(drift.TAG)
+    if restored:
+        print(f"restored from the host's deploy log: {', '.join(restored)}")
 
 
 def preflight():
     """main as pushed, nothing uncommitted under vps/ (the check reads the checkout). Returns the commit."""
-    if git("fetch", "-q", "origin", "main", check=False).returncode:
+    # a local record never meets origin's tags: no tag is followed in with main
+    if git("fetch", "-q", *(["--no-tags"] if local() else []), "origin", "main", check=False).returncode:
         raise Stop("git fetch origin main failed: the deploy needs main as pushed")
     head = git("rev-parse", "HEAD").stdout.decode().strip()
     main = git("rev-parse", "refs/remotes/origin/main").stdout.decode().strip()
@@ -244,6 +364,7 @@ def deploy(args):
     if not files:
         return 2
     now = datetime.now(timezone.utc)  # UTC for the tag's date and the backup's name alike
+    restore_refs()  # before any number is taken, so a new clone never reuses one
     next_tag(f"{now:%Y-%m-%d}")  # stops before the copy if origin's tags can't be read; the tag is numbered again at the end
 
     values = drift.private_values() if any(r["mode"] == "redacted" for r in files) else {}
@@ -318,6 +439,9 @@ def deploy(args):
               file=sys.stderr)
         return 3
     print(f"\ncopied {len(deployed)} file(s); the old ones are in {backup}/ on the host\n")
+    skipped = args.skip_eval and any(Path(r["repo"]).name in EVAL_GATED for r in deployed)
+    host_log({"event": "deploy", "commit": head, "files": [r["repo"] for r in deployed],
+              "eval_skipped": bool(skipped), "backup": f"{backup}/"})
     try:
         check = subprocess.run([sys.executable, str(HERE / "check-drift.py")], capture_output=True, text=True)
         print(check.stdout + check.stderr, end="")
@@ -327,7 +451,6 @@ def deploy(args):
     except KeyboardInterrupt:
         code, summary = None, "summary: the re-check was stopped (Ctrl-C)"
         print("\ndeploy: the re-check was stopped; run check-drift.py", file=sys.stderr)
-    skipped = args.skip_eval and any(Path(r["repo"]).name in EVAL_GATED for r in deployed)
     finish(rows, deployed, head, backup, summary, code, skipped)
     return {0: 0, 1: 1}.get(code, 4)
 
@@ -350,31 +473,81 @@ def origin_ref(ref):
     return shas.get(ref), shas.get(f"{ref}^{{}}") or shas.get(ref)
 
 
+def log_lacks_deployed(commit):
+    """True when the host's log has no `deployed` line for commit. A log that can't be read says False:
+    a line is only added when the log is known to lack it."""
+    r = remote({"action": "readlog", "log_dir": LOG_DIR})
+    if r.returncode:
+        return False
+    try:
+        lines = json.loads(r.stdout)["lines"]
+    except (ValueError, KeyError, TypeError):
+        return False
+    for text in lines:
+        try:
+            e = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("event") == "deployed" and e.get("commit") == commit:
+            return False
+    return True
+
+
 def move_deployed(commit):
+    """`deployed` to commit, never backwards, then one line in the host's log. A `deployed` already on
+    commit gets its line too when the log lacks it (an earlier write failed). See move_origin and
+    move_local for the two places it can live."""
+    moved = (move_local if local() else move_origin)(commit)
+    if moved is True or (moved == "already" and log_lacks_deployed(commit)):
+        host_log({"event": "deployed", "commit": commit})
+
+
+def move_local(commit):
+    """refs/telma/deployed, onto a descendant of where it is here; nothing is read from or pushed to
+    origin. True when it moved."""
+    full = drift.ref(drift.TAG)
+    now = git("rev-parse", "-q", "--verify", f"{full}^{{commit}}", check=False).stdout.decode().strip()
+    if now == commit:
+        print(f"{drift.TAG} is on {commit[:7]} already")
+        return "already"
+    if now and git("merge-base", "--is-ancestor", now, commit, check=False).returncode:
+        print(f"{drift.TAG} stays on {now[:7]}: {commit[:7]} isn't after it")
+        return False
+    make_ref(drift.TAG, commit, [])
+    print(f"{drift.TAG} on {commit[:7]}")
+    return True
+
+
+def move_origin(commit):
     """`deployed` to commit and pushed, never backwards: only onto a descendant of where origin has it,
     and the push leases that place, so a move made meanwhile isn't overwritten. This clone's tag is
-    brought to origin's first, since the check reads it."""
+    brought to origin's first, since the check reads it. True when it moved."""
     ref = f"refs/tags/{drift.TAG}"
     raw, now = origin_ref(ref)
     if now:
         git("fetch", "-q", "origin", f"+{ref}:{ref}", check=False)
     if now == commit:
         print(f"{drift.TAG} is on {commit[:7]} already")
-        return
+        return "already"
     if now and git("merge-base", "--is-ancestor", now, commit, check=False).returncode:
         print(f"{drift.TAG} stays on {now[:7]}: {commit[:7]} isn't after it")
-        return
+        return False
     git("tag", "-f", drift.TAG, commit)
     force = f"--force-with-lease={ref}:{raw}" if raw else "--no-force-with-lease"
     if git("push", "-q", force, "origin", ref, check=False).returncode:
         raise Stop(f"{drift.TAG} is on {commit[:7]} here, not pushed (origin's moved, or refused): "
                    f"git push -f origin {drift.TAG}")
     print(f"{drift.TAG} on {commit[:7]}, pushed")
+    return True
 
 
 def tag_commands(tag, head, msg):
-    return [f"git tag -a {tag} {head[:7]} " + " ".join(f"-m {shlex.quote(m)}" for m in msg),
-            f"git push origin {tag}"]
+    messages = " ".join(f"-m {shlex.quote(m)}" for m in msg)
+    if local():  # annotated like make_ref's, and never over a ref that is already there
+        tmp = "telma-by-hand-" + tag.replace("/", "-")  # its own name, so removing it can't touch another tag
+        return [f"git tag -a {tmp} {head[:7]} {messages} && "
+                f"{{ git update-ref {drift.ref(tag)} {tmp} \"\" ; git tag -d {tmp} ; }}"]
+    return [f"git tag -a {tag} {head[:7]} {messages}", f"git push origin {tag}"]
 
 
 def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
@@ -396,6 +569,11 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
     if steps:
         print("\nstill to do:\n  " + "\n  ".join(steps))
     try:
+        restore_refs()  # another clone's tag, logged while the prompts were open, takes its number
+    except (Exception, KeyboardInterrupt) as e:
+        print(f"\ndeploy: the host's deploy log could not be read ({e or type(e).__name__}); a tag another clone "
+              "logged meanwhile may share this number", file=sys.stderr)
+    try:
         tag = next_tag(f"{datetime.now(timezone.utc):%Y-%m-%d}")  # counted again here: the window since the start is long
     except Exception as e:
         tag = None
@@ -405,33 +583,40 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
     print(f"{drift.TAG}: " + (f"moves to {head[:7]}" if code == 0 else "stays: once check-drift.py exits 0"
           + (" (after the steps above)" if steps else "") + ", run python3 vps/deploy.py --deployed"))
 
-    def step(question, do, by_hand):
+    def step(question, do, by_hand, note=None):
         try:
             if confirm(question):
                 do()
                 return
-            print("by hand:\n  " + "\n  ".join(by_hand))
+            print("by hand:\n  " + "\n  ".join(by_hand) + (f"\n{note}" if note else ""))
         except (Exception, KeyboardInterrupt) as e:
-            print(f"\ndeploy: {e or type(e).__name__}\nby hand:\n  " + "\n  ".join(by_hand), file=sys.stderr)
+            print(f"\ndeploy: {e or type(e).__name__}\nby hand:\n  " + "\n  ".join(by_hand)
+                  + (f"\n{note}" if note else ""), file=sys.stderr)
 
     def make_tag():
-        git("tag", "-a", tag, head, *[a for m in msg for a in ("-m", m)])
-        if git("push", "-q", "origin", f"refs/tags/{tag}", check=False).returncode:
-            git("tag", "-d", tag, check=False)  # so the commands below can run as printed
-            raise Stop(f"{tag} was not pushed (taken on origin meanwhile, or refused)")
-        print(f"{tag} pushed")
+        make_ref(tag, head, msg)
+        if not local():
+            if git("push", "-q", "origin", f"refs/tags/{tag}", check=False).returncode:
+                git("tag", "-d", tag, check=False)  # so the commands below can run as printed
+                raise Stop(f"{tag} was not pushed (taken on origin meanwhile, or refused)")
+        print(f"{tag} {'made' if local() else 'pushed'}")
+        host_log({"event": "tag", "tag": tag, "commit": head, "message": msg})
 
     if tag:
-        step(f"create and push {tag}?", make_tag, tag_commands(tag, head, msg))
+        step(f"create {'' if local() else 'and push '}{tag}?", make_tag, tag_commands(tag, head, msg),
+             "A tag made by hand is not in the host's deploy log (it is root's), so a lost clone can't bring it back."
+             if local() else None)
     if code == 0:
         step(f"move {drift.TAG} to {head[:7]}?", lambda: move_deployed(head),
-             [f"git tag -f {drift.TAG} {head[:7]} && git push -f origin {drift.TAG}"])
+             [f"python3 vps/deploy.py --deployed"] if local()  # the guarded move, which also logs it
+             else [f"git tag -f {drift.TAG} {head[:7]} && git push -f origin {drift.TAG}"])
 
 
 def deployed_now():
     """--deployed: re-check now, and with a yes move `deployed` to HEAD (main as pushed) if it is in sync."""
     drift.refuse_foreign_home(drift.read_manifest())
     head = preflight()
+    restore_refs()
     check = subprocess.run([sys.executable, str(HERE / "check-drift.py")], capture_output=True, text=True)
     print(check.stdout + check.stderr, end="")
     if check.returncode:

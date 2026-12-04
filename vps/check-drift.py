@@ -56,7 +56,14 @@ TREE_SKIP = {"README.md", "LICENSE"}  # the template's credit, not deployed
 # Every Hermes install must be on one commit. A host with Telma alone (TELMA_SOLO=1) has only her own.
 INSTALLS = [f"{HOME}/.hermes/hermes-agent"] + ([] if SOLO else ["/home/ticket-bay-bot/.hermes/hermes-agent", "/opt/hermes-guard"])
 ENV_FILE = f"{HOME}/.hermes/.env"
-PLACEHOLDER = re.compile(r"\{\{([A-Z_]+)\}\}")
+# {{KEY}} or {{KEY:default}}: the key ends at the first colon (model IDs hold colons), digits allowed.
+PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z0-9_]*)(?::([^{}]*))?\}\}")
+MODEL_KEYS = ("MODEL", "FALLBACK_1", "FALLBACK_2")  # a value for one is the user's own chain
+# Any form of the owner's repo URL: scheme, credentials, port and www. are dropped before the match.
+GITHUB_URL = re.compile(r"(?:[a-z+]+://)?(?:[^/]*@)?(?:www\.)?github\.com(?::\d+(?=/))?[:/]+(.*)", re.I)
+OWNER_REPO = "jrcopeti/telma"
+# Text that starts like a placeholder, so one that doesn't match PLACEHOLDER is a mistake, not prose.
+PLACEHOLDER_START = re.compile(r"\{\{[A-Z]")
 
 # Runs on the host (or against DRIFT_HOST_ROOT) and prints one JSON object: stat and hashes only,
 # config.yaml's text (parsed locally, in memory), the named jobs' fields, the named .env lines.
@@ -157,7 +164,7 @@ def git(*args, check=True):
 def read_manifest():
     rows = []
     for n, line in enumerate((REPO / MANIFEST).read_text().splitlines(), 1):
-        fields = line.split("#", 1)[0].split()
+        fields = [fill_text(f, {"HOME": HOME, "USER": USER}, f"{MANIFEST}:{n}") for f in line.split("#", 1)[0].split()]  # split first: a value with a space stays one field
         if not fields:
             continue
         if len(fields) != 6 or fields[2] not in MODES:
@@ -169,19 +176,49 @@ def read_manifest():
     return rows
 
 
+_cache = {}  # (path, mtime, size) -> the checked values: the file is read, and git asked, once per run
+
+
 def private_values():
-    """KEY=value lines from info/private-values in the common git dir, so worktrees share it."""
-    common = Path(git("rev-parse", "--git-common-dir").stdout.decode().strip())
-    path = (REPO / common if not common.is_absolute() else common) / "info" / "private-values"
+    """KEY=value lines from info/private-values in the common git dir, so worktrees share it.
+    A key with no value is left out. HOME and USER come from TELMA_USER; a different value in the
+    file stops. A model value is refused in the owner's own clone, where the model changes only in
+    git, through the eval."""
+    if "common" not in _cache:
+        common = Path(git("rev-parse", "--git-common-dir").stdout.decode().strip())
+        _cache["common"] = (REPO / common if not common.is_absolute() else common) / "info" / "private-values"
+    path = _cache["common"]
     if not path.is_file():
         raise Stop(f"{path} is missing: it holds DEPLOY_TAGS=local or DEPLOY_TAGS=origin (always needed) "
                    "and the values redacted files need (OWNER_NAME=…)")
+    stat = path.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size)
+    if _cache.get("stamp") == stamp:
+        return dict(_cache["values"])
     values = {}
     for line in path.read_text().splitlines():
         key, sep, value = line.partition("=")
-        if sep and not line.startswith("#"):
+        if sep and not line.startswith("#") and value.strip():
             values[key.strip()] = value.strip()
-    return values
+    for key, want in (("HOME", HOME), ("USER", USER)):
+        if values.setdefault(key, want) != want:
+            raise Stop(f"{key}={values[key]} in info/private-values, but TELMA_USER={USER} makes it {want}")
+    if any(k in values for k in MODEL_KEYS) and owner_clone(values):
+        raise Stop("a model value (" + ", ".join(k for k in MODEL_KEYS if k in values) + ") in info/private-values: this is "
+                   "the owner's clone, where the model changes only in git, through the eval")
+    _cache.update(stamp=stamp, values=values)
+    return dict(values)
+
+
+def owner_clone(values):
+    """DEPLOY_TAGS=origin and origin is the owner's repo, in any form of its URL, as configured or after
+    git's own url.<base>.insteadOf rewrite. A user's plain clone has the same origin but DEPLOY_TAGS=local."""
+    if values.get("DEPLOY_TAGS") != "origin":
+        return False
+    urls = [git(*args, check=False).stdout.decode().strip()
+            for args in (("config", "--get", "remote.origin.url"), ("ls-remote", "--get-url", "origin"))]
+    return any((m := GITHUB_URL.fullmatch(u)) and m.group(1).strip("/").removesuffix(".git").lower() == OWNER_REPO
+               for u in urls)
 
 
 def deploy_tags():
@@ -200,13 +237,42 @@ def ref(name):
     return f"refs/{'tags' if deploy_tags() == 'origin' else 'telma'}/{name}"
 
 
-def filled(data, path, values):
-    """A redacted repo file with each {{KEY}} replaced from info/private-values."""
-    text = data.decode()
-    for key in PLACEHOLDER.findall(text):
-        if key not in values:
+def fill_text(text, values, path):
+    """text with each {{KEY}} or {{KEY:default}} replaced: the value if there is one, else the default."""
+    def one(m):
+        key, default = m.groups()
+        if key in values:
+            return values[key]
+        if default is None:
             raise Stop(f"{path} needs {key} in info/private-values")
-    return PLACEHOLDER.sub(lambda m: values[m.group(1)], text).encode()
+        return default
+    if len(PLACEHOLDER_START.findall(text)) != len(PLACEHOLDER.findall(text)):
+        raise Stop(f"{path} has a {{{{ that isn't a placeholder ({{{{KEY}}}} or {{{{KEY:default}}}}, a default without braces)")
+    return PLACEHOLDER.sub(one, text)
+
+
+def filled(data, path, values):
+    """A redacted repo file with each placeholder filled from info/private-values."""
+    return fill_text(data.decode(), values, path).encode()
+
+
+def filled_yaml(data, path, values):
+    """Parsed YAML with each placeholder filled in its string values, after parsing, so a value can't
+    change the file's shape. Every placeholder in a YAML file is quoted, so the raw file parses."""
+    def walk(node):
+        if isinstance(node, str):
+            return fill_text(node, values, path)
+        if isinstance(node, list):
+            return [walk(n) for n in node]
+        if isinstance(node, dict):
+            return {k: walk(v) for k, v in node.items()}
+        return node
+    return walk(load_yaml(data, path))
+
+
+def user_chain(values):
+    """The model keys the values file sets: the user's own chain, untested."""
+    return [k for k in MODEL_KEYS if k in values]
 
 
 class Repo:
@@ -338,13 +404,13 @@ def check():
         data = repo.read(path, at_tag)
         if data is None:
             return None
-        want = load_yaml(data, path)
+        want = filled_yaml(data, path, values)
         if not all(isinstance(job, dict) for job in want.values()):
             raise Stop(f"{path}: every job is a map of its fields")
         for job in want.values():
             prompt = job.pop("prompt", None)
             text = repo.read(prompt, at_tag) if prompt else b""
-            job["prompt_sha"] = sha(text.decode().removesuffix("\n").encode()) if text is not None else None
+            job["prompt_sha"] = sha(fill_text(text.decode(), values, prompt).removesuffix("\n").encode()) if text is not None else None
         return want
 
     # Read every repo side first: a missing private value stops the check before ssh.
@@ -356,7 +422,7 @@ def check():
         elif mode == "redacted":
             wants.append((fill(repo.read(path), path), fill(repo.read(path, True), path)))
         elif mode == "subset":
-            wants.append(tuple(None if d is None else load_yaml(d, path)
+            wants.append(tuple(None if d is None else filled_yaml(d, path, values)
                                for d in (repo.read(path), repo.read(path, True))))
         elif mode == "jobs":
             wants.append((jobs_want(path, False), jobs_want(path, True)))

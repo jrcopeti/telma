@@ -37,6 +37,18 @@ The deployed `SOUL.md` differs from this copy on purpose: it names the owner whe
 `{{OWNER_NAME}}`. The check fills that in from a private, untracked file in the clone's git
 directory before comparing, so the name never reaches the repo.
 
+Other placeholders work the same way, in the manifest's host path and owner column, in
+`SOUL.md`, in the config overrides and jobs files, and in the job prompt: `{{HOME}}` and `{{USER}}`
+come from `TELMA_USER` (a different `HOME=` or `USER=` in the values file stops the check), and
+`{{KEY:default}}` takes the value of `KEY` in the values file, else the default. The model lines
+use that: `MODEL`, `FALLBACK_1` and `FALLBACK_2` in the values file set another chain, which
+`deploy.py` prints with an "untested" warning and no eval. In the owner's own clone
+(`DEPLOY_TAGS=origin` and `origin` is `jrcopeti/telma`) a model value is refused: the owner's model
+changes only in git, through the eval. In a YAML file a placeholder is always quoted, and it is
+filled after the file is read, so a value can't change the file's shape. The owner's clone is
+recognised by `origin`'s URL (as set, or after a git `insteadOf` rewrite); an ssh host alias from
+`~/.ssh/config` is not resolved, so the owner's `origin` should name `github.com`.
+
 ## Her settings
 
 Most of `~/.hermes/config.yaml` is Hermes's own defaults, written by its installer.

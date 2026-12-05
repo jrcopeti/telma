@@ -17,7 +17,7 @@ new user on the VPS, Verify passes (with `check-drift.py` clean), the README's Q
 guide, its ☝️ stops for Discord and GitHub have screenshots, and the guide carries a "Last
 verified" date.
 
-**Status:** steps 1 and 2 done (#122); step 2b's code and tests are done, its live part waits on the owner's yes; step 3a's code and tests are done. The history is in the [devlog](DEVLOG.md).
+**Status:** steps 1 and 2 done (#122); step 2b's code and tests are done, its live part waits on the owner's yes; step 3a is done (#126); step 3b's files and tests are done, its owner check waits on the owner's yes. The history is in the [devlog](DEVLOG.md).
 
 ## Decisions
 
@@ -143,8 +143,8 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 | 1 | Write this plan and its devlog; link them from AGENTS.md. | The owner merges it. | Done |
 | 2 | Read `TELMA_HOST` and `TELMA_USER` once in `check-drift.py`; make `deploy.py`, the smoke scripts and `evals/` use them instead of `agents-vps` and `/home/agent`. Add `TELMA_SOLO=1`: a host with Telma alone compares only her install; without it the bot's install and `/opt/hermes-guard` are required, as today. Refuse `root` and `ticket-bay-bot` as the user, and another user while the manifest says `/home/agent` (`check-drift.py`, `deploy.py`, `--deployed`, the eval's `run.py`). | Tests cover unset and set values, a Telma-only fake host with and without `TELMA_SOLO`, and each refusal; the owner's check is clean. | Done 2026-12-01 (#122) |
 | 2b | `deploy.py` and `check-drift.py` require `DEPLOY_TAGS` and keep the record in `refs/telma/` (`local`) or in pushed tags (`origin`); `deploy.py` appends the deploy, tag and `deployed` lines to `/var/lib/telma/<user>/deploys.jsonl` (root, file 644, folders 755) and brings back missing refs from it, only on commits reachable from `origin/main`, before it numbers a new deploy. The owner's values file gets `DEPLOY_TAGS=origin`. | Tests cover a missing `DEPLOY_TAGS` (stops), a `local` clone that never reads or pushes `origin`'s `deployed` or `deploy/*`, a fetch of `release/*` after the owner pushes a `deploy/*` tag of the same name, a declined tag left out of the restore, a `deployed` moved by `--deployed` restored, a lost clone whose refs come back from the log, a log line naming a commit off `origin/main` (refused), a new clone's deploy numbered after the restored refs, and two users' logs kept apart; the owner's next deploy writes the first line and its tag is pushed as before. | code and tests done; the live deploy waits on the owner's yes |
-| 3a | Fill placeholders in the manifest's host path and owner column (`{{HOME}}`, `{{USER}}`) and in `subset` mode before comparing; `deploy.py` prints the `hermes config set` commands filled. Add `{{KEY:default}}` placeholders, the key ending at the first colon and allowed digits (widen `PLACEHOLDER` in `check-drift.py`), and refuse model values in the owner's clone; apply a user's with the untested warning, past the eval gate. | Tests cover a home other than `/home/agent` in every mode, `{{FALLBACK_1:…:free}}` used and overridden, every raw YAML file still parsing, a model value refused in the owner's clone for each `origin` URL form, and a model value applied for a user on `agent` and `agents-vps`. | code and tests done (PR open) |
-| 3b | Put `{{HOME}}` in `deploy.manifest`, `config.overrides.yaml`, `brain-triage-prompt.txt` and both `*.hooks.yaml`, and `{{TIMEZONE}}` and the three model placeholders in `config.overrides.yaml`. | The owner's check is clean with the placeholders filled and no model values set. | todo |
+| 3a | Fill placeholders in the manifest's host path and owner column (`{{HOME}}`, `{{USER}}`) and in `subset` mode before comparing; `deploy.py` prints the `hermes config set` commands filled. Add `{{KEY:default}}` placeholders, the key ending at the first colon and allowed digits (widen `PLACEHOLDER` in `check-drift.py`), and refuse model values in the owner's clone; apply a user's with the untested warning, past the eval gate. | Tests cover a home other than `/home/agent` in every mode, `{{FALLBACK_1:…:free}}` used and overridden, every raw YAML file still parsing, a model value refused in the owner's clone for each `origin` URL form, and a model value applied for a user on `agent` and `agents-vps`. | Done 2026-12-05 (#126) |
+| 3b | Put `{{HOME}}` in `deploy.manifest`, `config.overrides.yaml`, `brain-triage-prompt.txt` and both `*.hooks.yaml`, and `{{TIMEZONE}}` and the three model placeholders in `config.overrides.yaml`. | The owner's check is clean with the placeholders filled and no model values set. | code and tests done; the owner's check waits on the owner's yes |
 | 3c | Put `{{HOME}}` and `{{AGENT_NAME}}` in `SOUL.md`. | The eval ran with the owner's yes, or the owner waived it; the owner's check is clean. | todo |
 | 4 | Pin Hermes: add `vps/hermes/VERSION`; `check-drift.py` compares it with `hermes --version`. | The check reports the version line; a fake host with another version shows drift. | todo |
 | 5 | Write `setup/check-brain.py`, its tests and its CI job. | It passes on a copy of `brain-template` and names each missing path on a broken copy. | todo |
@@ -158,6 +158,7 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 ## Needs the owner
 
 - A yes before each `check-drift.py` or `deploy.py` run against the live host (steps 2, 2b, 3 and 4, 7, 11).
+- Step 3b: a yes to add `TIMEZONE=Europe/Berlin` to the owner's values file (the placeholder has no default), and to run `check-drift.py` against the live host.
 - Step 2b: a yes to add `DEPLOY_TAGS=origin` to the owner's values file, and to create
   `/var/lib/telma/` on the live host (root), done by the next deploy.
 - Step 3c: the eval with the owner's yes, or the owner's waiver; it changes `SOUL.md`.
@@ -183,6 +184,9 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 
 ## Open
 
+- **Files outside 3b still hard-code the owner's setup:** `vps/triage-gate.sh` computes the triage hour
+  with `TZ=Europe/Berlin`, so it ignores `{{TIMEZONE}}`; `evals/eval_profile.py` names the model;
+  `vps/kill-switch.md` has `/home/agent` paths (step 6). Settle the first two before step 9.
 - **The Lima and VPS branches of Step 1 aren't re-run** by the acceptance run; they rest on the
   owner's earlier runs.
 - **The acceptance run is by an agent, not a non-developer.** Whether the guide reads well for its

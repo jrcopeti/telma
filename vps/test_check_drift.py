@@ -365,37 +365,49 @@ class OtherHost(unittest.TestCase):
         f.run(TELMA_SOLO="1")
         self.assertRegex(f.out, r"hermes +ok \w+ \(1 install\)")
 
-    def test_deploy_refuses_another_user_while_the_manifest_says_agent(self):
-        deploy = Path(SCRIPT).parent / "deploy.py"
-        row = next(l.split()[0] for l in (Path(SCRIPT).parent / "deploy.manifest").read_text().splitlines()
-                   if l.strip() and not l.startswith("#"))
-        code = ("import importlib.util as u, argparse, sys;s=u.spec_from_file_location('d', sys.argv[1]);m=u.module_from_spec(s);"
-                "s.loader.exec_module(m)\ntry: m.deploy(argparse.Namespace(paths=[sys.argv[2]], skip_eval=False))\n"
-                "except m.Stop as e: print(e)")
-        r = subprocess.run(["python3", "-c", code, str(deploy), row], capture_output=True, text=True,
-                           env={**os.environ, "TELMA_USER": "telma-test"})
-        self.assertIn("outside /home/telma-test", r.stdout, r.stdout + r.stderr)
+    # Since step 3b the owner's manifest says {{HOME}}, so these use a manifest that still hard-codes /home/agent.
+    def _hardcoded_manifest(self):
+        d = tempfile.mkdtemp()
+        path = Path(d) / "deploy.manifest"
+        path.write_text("vps/a.sh /home/agent/.hermes/scripts/a.sh exact agent:agent 755 none\n")
+        return str(path)
 
-    def _manifest_say_agent_refused(self, code, *args):
+    def _run_as_telma_test(self, code):
         deploy = Path(SCRIPT).parent / "deploy.py"
-        return subprocess.run(["python3", "-c", code, str(deploy), *args], capture_output=True, text=True,
-                              env={**os.environ, "TELMA_USER": "telma-test"})
+        return subprocess.run(["python3", "-c", code, str(deploy), self._hardcoded_manifest()], capture_output=True, text=True,
+                              cwd=Path(SCRIPT).parent.parent, env={**os.environ, "TELMA_USER": "telma-test"})
+
+    def test_deploy_refuses_another_user_while_the_manifest_says_agent(self):
+        code = ("import importlib.util as u, argparse, sys;s=u.spec_from_file_location('d', sys.argv[1]);m=u.module_from_spec(s);"
+                "s.loader.exec_module(m)\nm.drift.MANIFEST=sys.argv[2]\n"
+                "try: m.deploy(argparse.Namespace(paths=['vps/a.sh'], skip_eval=False))\n"
+                "except m.Stop as e: print(e)")
+        r = self._run_as_telma_test(code)
+        self.assertIn("outside /home/telma-test", r.stdout, r.stdout + r.stderr)
 
     def test_deployed_refuses_another_user_before_it_checks_anything(self):
         code = ("import importlib.util as u, subprocess, sys;s=u.spec_from_file_location('d', sys.argv[1]);"
-                "m=u.module_from_spec(s);s.loader.exec_module(m)\n"
+                "m=u.module_from_spec(s);s.loader.exec_module(m)\nm.drift.MANIFEST=sys.argv[2]\n"
                 "m.preflight=lambda: 'abcdef0'\nran=[]\n"
                 "m.subprocess.run=lambda *a, **k: ran.append(a)\n"
                 "try: m.deployed_now()\nexcept m.Stop as e: print('stop:', e)\nprint('ran', len(ran))")
-        r = self._manifest_say_agent_refused(code)
+        r = self._run_as_telma_test(code)
         self.assertIn("outside /home/telma-test", r.stdout, r.stdout + r.stderr)
         self.assertIn("ran 0", r.stdout)
 
     def test_check_drift_itself_refuses_another_user_while_the_manifest_says_agent(self):
-        r = subprocess.run(["python3", SCRIPT], capture_output=True, text=True, cwd=Path(SCRIPT).parent.parent,
-                           env={**os.environ, "TELMA_USER": "telma-test", "DRIFT_HOST_ROOT": tempfile.mkdtemp()})
-        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
-        self.assertIn("outside /home/telma-test", r.stderr)
+        code = ("import importlib.util as u, sys;s=u.spec_from_file_location('c','vps/check-drift.py');"
+                "m=u.module_from_spec(s);s.loader.exec_module(m);m.MANIFEST=sys.argv[2]\n"
+                "try: m.refuse_foreign_home(m.read_manifest())\nexcept m.Stop as e: print(e)")
+        r = self._run_as_telma_test(code)
+        self.assertIn("outside /home/telma-test", r.stdout, r.stdout + r.stderr)
+
+    def test_the_owners_manifest_follows_the_user_it_is_given(self):
+        r = subprocess.run(["python3", "-c", "import importlib.util as u;s=u.spec_from_file_location('c','vps/check-drift.py');"
+                            "m=u.module_from_spec(s);s.loader.exec_module(m);m.refuse_foreign_home(m.read_manifest());print('ok')"],
+                           capture_output=True, text=True, cwd=Path(SCRIPT).parent.parent,
+                           env={**os.environ, "TELMA_USER": "telma-test"})
+        self.assertEqual(r.stdout.strip(), "ok", r.stdout + r.stderr)
 
     def test_the_owners_manifest_passes_the_guard_for_the_default_user(self):
         r = subprocess.run(["python3", "-c", "import importlib.util as u;s=u.spec_from_file_location('c','vps/check-drift.py');"

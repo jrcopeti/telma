@@ -215,3 +215,25 @@
 - Second review: the manifest line is split into fields before it is filled, so a filled value can never
   move a field boundary. A space in a manifest default isn't supported: it stops naming the placeholder,
   not the field count. The README says an ssh host alias for `origin` isn't resolved.
+
+## 2026-12-05: step 3b, the placeholders in the files
+
+- `{{HOME}}` replaces `/home/agent` in `deploy.manifest`, `config.overrides.yaml` (the terminal cwd, both
+  sides of every brain mount, the skills directory and the three hook commands), `brain-triage-prompt.txt`
+  and both `*.hooks.yaml`. The config overrides also take `{{TIMEZONE}}` and the three model keys, with the
+  owner's chain as their defaults. Each placeholder in a YAML file is quoted, a hook command too, since a
+  value starting with `{` would read as a flow map.
+- `test_placeholders.py` checks that no file keeps the literal home, that the raw YAML files parse, that
+  the owner's values fill the config to what is live, and that another home, timezone and model reach it.
+- Not done yet: `check-drift.py` against the live host, which needs the owner's yes.
+- Review round (code review and an adversarial agent), fixed: the manifest's owner column is
+  `{{USER}}:{{USER}}` (3a already fills it), so a user on another home isn't chowned to `agent`; the new
+  tests sit above the `__main__` guard; the mount is looked up by its container side, not an index;
+  `test_step3b_files.py` (from the adversarial pass) mutation-guards the model keys and both hook files,
+  and a forgotten or blank `TIMEZONE` stops before ssh; `test_placeholders.py`, `test_step3b_files.py` and
+  `evals/test_run_refusal.py` now run in CI (3a's file never did); the refusal test checks the
+  "outside /home/bob" message; `refuse_foreign_home`'s docstring and the README no longer say "until step 3".
+- Known and left, in the plan's Open section: `triage-gate.sh` still hard-codes `TZ=Europe/Berlin`, and
+  `evals/eval_profile.py` names the owner's model.
+- The first live `check-drift.py` ran clean (18 of 18, hermes ok, hooks ok) with `TIMEZONE=Europe/Berlin`
+  added to the owner's values file.

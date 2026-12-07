@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Serve the dashboard on a port that is stable per project.
+
+Usage: dashboard [<project-path>]
+
+Serves `factory/` with `http.server` on 127.0.0.1 only, so `dashboard.html` can read the
+`jobs/` directory listing. The port is 8000 + (sha256 of the main worktree's path) % 1000, so a
+job worktree gets the same port as the main checkout. A taken port moves to the next one,
+wrapping from 8999 to 8000. Prints the dashboard URL, then serves until interrupted.
+<project-path> is the directory the main worktree is found from (default: this factory/).
+"""
+
+import errno
+import hashlib
+import subprocess
+import sys
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+FACTORY = Path(__file__).resolve().parents[1]
+HOST = "127.0.0.1"
+LOW, HIGH = 8000, 8999
+
+
+def die(msg):
+    print(f"dashboard: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def main_worktree(start):
+    """The main checkout of the repo `start` is in; `start` itself outside a git repo."""
+    start = Path(start).resolve()
+    res = subprocess.run(["git", "-C", str(start), "rev-parse", "--git-common-dir"],
+                         capture_output=True, text=True)
+    if res.returncode != 0:
+        return FACTORY.parent if start == FACTORY else start
+    common = (start / res.stdout.strip()).resolve()
+    return common.parent if common.name == ".git" else common
+
+
+def port_for(path):
+    digest = hashlib.sha256(str(path).encode()).digest()
+    return LOW + int.from_bytes(digest, "big") % (HIGH - LOW + 1)
+
+
+def bind(start, directory):
+    """Bind the first free port from `start`, wrapping inside the range; no probe first."""
+    handler = partial(SimpleHTTPRequestHandler, directory=str(directory))
+    size = HIGH - LOW + 1
+    for i in range(size):
+        port = LOW + (start - LOW + i) % size
+        try:
+            return ThreadingHTTPServer((HOST, port), handler)
+        except OSError as err:
+            if err.errno not in (errno.EADDRINUSE, errno.EACCES):
+                raise
+    die(f"no free port in {LOW}-{HIGH}")
+
+
+def main(argv):
+    if len(argv) > 1:
+        die("usage: dashboard [<project-path>]")
+    project = main_worktree(argv[0] if argv else FACTORY)
+    server = bind(port_for(project), FACTORY)
+    print(f"http://{HOST}:{server.server_address[1]}/dashboard.html", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

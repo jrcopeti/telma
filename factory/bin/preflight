@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Check this machine can run the factory, before any job starts.
+
+Usage: preflight [--planning]
+
+Checks Python 3.10+, gh logged in, the factory labels, concurrency, the conflicts block, and the
+skills the agents read outside this repo: adversarial-tester and pr-tour, and
+verify-in-browser when config.json `frontend` is true. --planning also checks
+the grilling and domain-modeling skills that planning-epic calls. Prints one
+line per check and exits 1 if any fails.
+"""
+
+import glob
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+FACTORY = Path(__file__).resolve().parents[1]
+REPO = FACTORY.parent
+CONFIG = json.loads((FACTORY / "config.json").read_text())
+HOME = Path.home()
+failed = []
+
+
+def check(name, ok, fix):
+    print(f"{'ok  ' if ok else 'FAIL'} {name}" + ("" if ok else f": {fix}"))
+    if not ok:
+        failed.append(name)
+
+
+def skill(name, fix):
+    paths = [HOME / ".agents/skills" / name / "SKILL.md", HOME / ".claude/skills" / name / "SKILL.md",
+             REPO / ".claude/skills" / name / "SKILL.md"]
+    check(f"skill {name}", any(p.exists() for p in paths), fix)
+
+
+def main(argv):
+    if argv not in ([], ["--planning"]):
+        sys.exit(__doc__.strip())
+    v = sys.version_info
+    check(f"python {v.major}.{v.minor} ({sys.executable})", v >= (3, 10),
+          "put a Python 3.10+ first on PATH, e.g. eval \"$(/opt/homebrew/bin/brew shellenv)\" in ~/.zprofile")
+    gh = subprocess.run(["gh", "auth", "status"], capture_output=True, text=True)
+    check("gh logged in", gh.returncode == 0, "run gh auth login")
+    if gh.returncode == 0:
+        res = subprocess.run(["gh", "label", "list", "--limit", "200", "--json", "name", "--jq", ".[].name"],
+                             cwd=REPO, capture_output=True, text=True)
+        check("gh label list", res.returncode == 0, res.stderr.strip() or "can't read this repo's labels")
+        if res.returncode == 0:
+            have = set(res.stdout.split())
+            for label in CONFIG["labels"].values():
+                check(f"label {label}", label in have, f"gh label create {label}")
+    n = CONFIG["concurrency"]
+    check("concurrency is a positive whole number", isinstance(n, int) and not isinstance(n, bool) and n >= 1,
+          "set concurrency to a positive whole number (1 or more) in factory/config.json")
+    block = CONFIG.get("conflicts", {})
+    small, model = (block.get("small_lines", 20), block.get("model", "sonnet")) if isinstance(block, dict) else (None, None)
+    check("conflicts: small_lines a positive whole number, model a name",
+          isinstance(small, int) and not isinstance(small, bool) and small >= 1 and isinstance(model, str) and bool(model.strip()),
+          "set conflicts.small_lines to a positive whole number (1 or more) and conflicts.model to a model name in factory/config.json")
+    agents = {p.stem for p in (REPO / ".claude/agents").glob("*.md")}
+    check("a model in config.json for each agent",
+          set(CONFIG["models"]) == {"intake", "spec-writer", "builder", "approver"} and
+          all(r in agents for t in [CONFIG["routing"], CONFIG["surface_reviewers"]]
+              for v in t.values() for r in (f"reviewer-{k}" for k in v)),
+          "config.json models must name intake, spec-writer, builder and approver, and every routed reviewer must exist")
+    check("factory/checks.sh", (FACTORY / "checks.sh").exists(), "write the repo's checks in factory/checks.sh")
+    skill("adversarial-tester", "install it in ~/.agents/skills/adversarial-tester/")
+    skill("pr-tour", "install it in ~/.agents/skills/pr-tour/")
+    if CONFIG["frontend"]:
+        skill("verify-in-browser", "add .claude/skills/verify-in-browser/ to this repo")
+    if argv == ["--planning"]:
+        for name in ("grilling", "domain-modeling"):
+            found = glob.glob(str(HOME / f".claude/plugins/cache/*/mattpocock-skills/*/skills/*/{name}/SKILL.md"))
+            check(f"skill mattpocock-skills:{name}", bool(found), "install the mattpocock-skills plugin")
+    if failed:
+        print(f"\npreflight: {len(failed)} check(s) failed")
+        sys.exit(1)
+    print("\npreflight: ready")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

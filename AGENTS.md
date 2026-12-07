@@ -20,6 +20,10 @@ trust boundary as the agents.
   Tasks that already failed there don't block it, but say which ones still fail. The owner can waive
   the eval for one `SOUL.md` deploy with `deploy.py --skip-eval` (`docs/deploy/PLAN.md`);
   only the owner decides that, and nothing else is waivable.
+- **Software factory:** `factory/` and `.claude/` hold the installed software-factory
+  (`factory/installed.json` has the version). Settings are in `factory/config.json`, the project's
+  rules in `factory/project.md`, the gate in `factory/checks.sh`. Only the owner edits `config.json`
+  and `checks.sh`. Running it (`/factory run`) needs the owner's yes, like any agent job.
 - **Hermes docs:** Context7 library `/nousresearch/hermes-agent` (architecture: `/cclank/hermes-wiki`).
   The running source on the VPS wins when they differ.
 - **Hook setup, once per clone:** `git config core.hooksPath .githooks`. The pre-commit hook runs

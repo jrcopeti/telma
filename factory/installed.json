@@ -1,0 +1,26 @@
+{
+  "version": "v0.1.3",
+  "files": {
+    ".claude/agents/approver.md": "2c3c1f0b7800a7eb9df5cb2d7b887865a3c65e660f04472036ba0ce7f73551b6",
+    ".claude/agents/builder.md": "a007fbe805c83e3ca2d41d299721ac92a97d2a2a70e1eb3c34f68df85e73872b",
+    ".claude/agents/intake.md": "816bb4748839c7410e5a0288faf968682c54ee6ae50d8006aea3139a19ef1f8b",
+    ".claude/agents/reviewer-adversarial.md": "520cec1a2c0f3c550594c0adf3c8d7c39758e77aa3057edf698c2f8c2c3a1278",
+    ".claude/agents/reviewer-code.md": "afcafe3863e715c41eccc20cc9570e05ecbaf9aace5eaea4cd0702f36c981a21",
+    ".claude/agents/reviewer-security.md": "c3d940e8cea76c2886c189fe908c127b7814f551a9237f21bba3f76dc4edf121",
+    ".claude/agents/reviewer-ui.md": "d95734ee75c82b5c66a9aeadc5c26d6a625c6a338fb40b16b9558fbbba705692",
+    ".claude/agents/reviewer-ux.md": "fdec7fb1da9001096235c5835475a823b10317b06de60466c337706a4d950a9a",
+    ".claude/agents/spec-writer.md": "33726bd2c690776d9d81e0e80d2aee4f850b3d989e4e7acefa95628f21712312",
+    ".claude/skills/add-step/SKILL.md": "1f9fa8316e0e09d564c733125721b8c7f5672d2ef957fe7ec3355633d14425d3",
+    ".claude/skills/add-step/scripts/next-number.py": "59b3f1316a99df69f93040c665c441d0f304e2bdb3acfd85c3b966362792a114",
+    ".claude/skills/factory/SKILL.md": "8dcfdeeda9484f936be965270eb7538b1f0308dc438ca7f7437e5d488446686e",
+    ".claude/skills/planning-epic/SKILL.md": "cf37dafd547f9628c01a98666031154974d6e92d99fc1de6e348356ffdef1fe2",
+    ".claude/skills/planning-epic/scripts/sync-issues.py": "15c6f99d2322c276bef8814019a9150f6df3068b6e555a50b2fcbec8d85f182c",
+    "factory/bin/dashboard": "cdacaa124274963d4958b5b683f4a499bd5fa37c1f17b4db41ef43f22762e2a1",
+    "factory/bin/gate": "93b7cbdb41120214b3de003101fbe0c6fede651dd992568277e7762e847b06cc",
+    "factory/bin/job": "98edc288fcf826ccdbc4947b90b185e9efc619a1e6e4a42014903e6c5529bb4e",
+    "factory/bin/preflight": "e944c9c943443c76fbc7eb54ee8f18d5b285c5a4a19303203d955b7853e48982",
+    "factory/bin/route": "94b6b1d806415266c50ba705ab239f862a7e2352f69be36bb53b1e1b49cd035c",
+    "factory/conventions.md": "8678868adc499932607b857d911f5c31e9155d159b3462d0689948150b683371",
+    "factory/dashboard.html": "c64bc9db073c9869167eb9cc895e428d04f90c9f926ab41cfcc399131f61a2f4"
+  }
+}

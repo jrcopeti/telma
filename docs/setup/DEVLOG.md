@@ -237,3 +237,21 @@
   `evals/eval_profile.py` names the owner's model.
 - The first live `check-drift.py` ran clean (18 of 18, hermes ok, hooks ok) with `TIMEZONE=Europe/Berlin`
   added to the owner's values file.
+
+## 2026-12-07: steps 2b and 3b done
+
+- The owner's values file already held `DEPLOY_TAGS=origin` and `TIMEZONE=Europe/Berlin`. `check-drift.py`
+  against the live host, from `main` at `0452e30`: 18 of 18 in sync, hermes ok, hooks ok, so the files
+  that 2b and 3b changed match what is live.
+- The host's log is there: `/var/lib/telma/` and `/var/lib/telma/agent/` are root's with mode 755,
+  `deploys.jsonl` is root's with mode 644. Its one line is a `deployed` move to `6cb47bb` (#124) of
+  2026-12-04, made with `--deployed`. That is 2b's first line; no full deploy has run since.
+- `deployed` (tag and host log) was still at `6cb47bb`, before #126 and #127. `deploy.py --deployed`
+  needs the owner at a terminal, so the owner moves it; nothing was copied.
+- Audit of the open steps before filing them: 3c's placeholder is `{{AGENT_NAME:Telma}}`, because the
+  owner's values file has no `AGENT_NAME` and a placeholder with no default would stop the check.
+  Step 4 now says what `VERSION` holds: `hermes --version` prints `Hermes Agent v0.23.2 (2026.9.24) ·
+  stable · local ae2a81ccc00e`, while the check compares only the install's commit today.
+- Found and left for the owner: step 7 needs Verify (step 8) to exist and is more than one PR;
+  `triage-gate.sh` (`TZ=Europe/Berlin`) and `evals/eval_profile.py` (the model) have no step, though the
+  plan says to settle them before step 9.

@@ -3,3 +3,6 @@ evals/results/private/
 __pycache__/
 *.pyc
 .pr-review/
+/factory/jobs/
+/.worktrees/
+/nonexistent/

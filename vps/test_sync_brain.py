@@ -1143,6 +1143,8 @@ exec "{sys.executable}" "$@"
         self.check("a name with a newline in an allowed folder is refused", self.refused("notes/x"))
 
     # Names are bytes: not UTF-8, and cut at 100 bytes in a post, through a character if that is where 100 falls.
+    # macOS (APFS) refuses a file name that is not valid UTF-8, so the test cannot create its fixture there.
+    @unittest.skipIf(sys.platform == "darwin", "APFS refuses non-UTF-8 file names")
     def test_names_are_bytes(self):
         self.setup(); (self.B / f"notes/{BAD}.md").touch(); self.sync()
         self.check("a note whose name is not UTF-8 is pushed, silently", self.silent(), self.remote_has(f"notes/{BAD}.md"),

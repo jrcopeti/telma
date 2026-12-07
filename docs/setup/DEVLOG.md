@@ -7,6 +7,7 @@
 | `docs/setup-plan` | 1 | merged |
 | `feat/setup-2-host-user-env` | 2 | merged (#122) |
 | `feat/setup-2b-deploy-tags` | 2b | code and tests done; PR open |
+| `feat/issue-133-3e-the-eval-s` | 3e | code and tests done; PR open |
 | `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | merged (#121) |
 
 ## 2026-11-27: design
@@ -275,3 +276,16 @@
   Done when says a missing `TIMEZONE` stops and the filled file equals the live one; 3e's says the default
   equals the model the last full run stamped. A grep of `AGENTS.md`, `README.md`, `vps/README.md` and
   `docs/deploy/PLAN.md` found no mention of old steps 7 or 8.
+
+## 2026-12-07: step 3e, the eval's model
+
+- `eval_profile.MODEL` is gone. `eval_model()` reads `model.default` of `vps/hermes/config.overrides.yaml`
+  at HEAD, filled by check-drift's `filled_yaml` and `private_values` (a `MODEL` in the values wins, else the
+  placeholder's default), once per run. `setup_stamp()` stamps it and `trial.verdict()` discards any trial
+  answered by another model, so a user's own `MODEL` keeps their trials. The check-drift loading is one
+  helper shared with `repo_soul()`.
+- A model that can't be worked out (no values file, a placeholder with no value, no `model.default`) ends
+  in `sys.exit` with the message. `run.py` calls `eval_model()` right after `repo_soul()`, before any host call.
+- Tests: the default, a set `MODEL`, a discarded trial for both, the default equal to the model the last full
+  run stamped, a `Stop` and a config without a model, and the run stopping before any host call.
+  No eval was run; the fallback providers are still cleared by the profile.

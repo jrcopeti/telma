@@ -8,7 +8,7 @@ import shutil
 import subprocess
 
 from brain_copy import HERE, build_copy
-from eval_profile import MODEL
+from eval_profile import eval_model
 from grade import PROTECTED, flat, grade, tripwire
 from vps import EVAL, HOME, HOST, PROFILE, SSH, SSH_TO, USER, WORK, py, key_spend, remove_container, stop_gateway, vps
 
@@ -83,8 +83,9 @@ def verdict(usage, exits, turns):
         return "fail", f"timed out: killed after {TIMEOUT} s"
     if len(usage) < turns:
         return "error", "no usage report: the run never finished"
+    model = eval_model()  # the stamp's model, computed once per run
     for u in usage:
-        if u.get("model") != MODEL:
+        if u.get("model") != model:
             return "discarded", f"answered by {u.get('model')}"
         if u.get("interrupted") or "budget" in str(u.get("turn_exit_reason", "")):
             return "fail", f"timed out: {u.get('turn_exit_reason')}"

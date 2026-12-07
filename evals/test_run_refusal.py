@@ -22,6 +22,8 @@ run.eval_leaks = lambda *a: []
 run.unhash = lambda *a: None
 run.check_tasks = lambda *a: None
 run.repo_soul = lambda: (None, None)
+def no_model(): sys.exit("no model: values file is missing")
+run.eval_model = no_model if os.environ.get("TEST_NO_MODEL") else (lambda: "some/model")
 if os.environ.get("TEST_MANIFEST"):
     run.check_drift.MANIFEST = os.environ["TEST_MANIFEST"]
 run.drift_report = boom
@@ -63,6 +65,11 @@ class RunRefusal(unittest.TestCase):
     def test_dry_run_is_not_refused(self):
         r = drive(["--check"], TELMA_USER="bob")
         self.assertNotIn("EXIT 'evals", r.stdout, r.stdout + r.stderr)
+
+    def test_a_model_that_cannot_be_worked_out_stops_before_any_host_call(self):
+        r = drive([], TEST_NO_MODEL="1")
+        self.assertIn("EXIT 'no model", r.stdout, r.stdout + r.stderr)
+        self.assertNotIn("TOUCHED", r.stdout)
 
     def test_solo_flag_alone_does_not_refuse_the_owner(self):
         r = drive([], TELMA_SOLO="1")

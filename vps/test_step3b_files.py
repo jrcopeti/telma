@@ -165,8 +165,8 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.run_gate("Asia/Tokyo", TRIAGE_HOUR="03"), "")
 
     def test_berlin_fill_equals_the_script_before_the_change(self):
-        old = subprocess.run(["git", "show", "origin/main:vps/triage-gate.sh"], cwd=REPO, capture_output=True, check=True).stdout
-        self.assertEqual(fill("Europe/Berlin"), old)
+        # testdata holds the script as it was on main before step 3d, with Berlin spelled out
+        self.assertEqual(fill("Europe/Berlin"), (REPO / "vps/testdata/triage-gate.berlin.sh").read_bytes())
 
     def test_no_literal_zone_outside_the_placeholder(self):
         for line in GATE.read_text().splitlines():
@@ -207,23 +207,29 @@ class MissingOrBad(unittest.TestCase):
         f.write_host("/home/agent/.hermes/scripts/triage-gate.sh", fill("Europe/Berlin").decode(), 0o755)
         self.pv = f.repo / ".git/info/private-values"
         self.ssh_log = f.bin / "ssh.log"
+        ssh = f.bin / "ssh"
+        ssh.write_text(f'#!/bin/sh\necho "$@" >> {self.ssh_log}\nexit 1\n')
+        ssh.chmod(0o755)
 
     def test_check_drift_without_timezone_exits_2_naming_it(self):
         self.f.run(TELMA_SOLO="1")
         self.assertEqual(self.f.code, 2, self.f.out)
         self.assertIn("TIMEZONE", self.f.out)
         self.assertIn("private-values", self.f.out)
+        self.assertFalse(self.ssh_log.exists())
 
     def test_deploy_without_timezone_exits_2_naming_it(self):
         self.f.deploy("vps/triage-gate.sh", answers="y\n")
         self.assertEqual(self.f.code, 2, self.f.out)
         self.assertIn("TIMEZONE", self.f.out)
+        self.assertFalse(self.ssh_log.exists())
 
     def test_a_bad_timezone_value_stops_the_check(self):
         self.pv.write_text(self.pv.read_text() + "TIMEZONE=Europe/Berlin; touch x\n")
         self.f.run(TELMA_SOLO="1")
         self.assertEqual(self.f.code, 2, self.f.out)
         self.assertIn("TIMEZONE", self.f.out)
+        self.assertFalse(self.ssh_log.exists())
 
     def test_the_owner_zone_is_in_sync(self):
         self.pv.write_text(self.pv.read_text() + "TIMEZONE=Europe/Berlin\n")

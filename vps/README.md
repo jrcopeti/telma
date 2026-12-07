@@ -45,7 +45,7 @@ use that: `MODEL`, `FALLBACK_1` and `FALLBACK_2` in the values file set another 
 `deploy.py` prints with an "untested" warning and no eval. In the owner's own clone
 (`DEPLOY_TAGS=origin` and `origin` is `jrcopeti/telma`) a model value is refused: the owner's model
 changes only in git, through the eval. In a YAML file a placeholder is always quoted, and it is
-filled after the file is read, so a value can't change the file's shape. The owner's clone is
+filled after the file is read, so a value can't change the file's shape. `triage-gate.sh` is a `redacted` shell file that takes its hour from `{{TIMEZONE}}`; because the value is pasted into a command, the check stops unless it is a zone name (letters, digits, `/`, `_`, `+`, `-`). The owner's clone is
 recognised by `origin`'s URL (as set, or after a git `insteadOf` rewrite); an ssh host alias from
 `~/.ssh/config` is not resolved, so the owner's `origin` should name `github.com`.
 

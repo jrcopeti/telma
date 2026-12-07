@@ -3,13 +3,14 @@ so nothing here can reach a host."""
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
 DRIVER = r'''
-import sys
+import os, sys
 sys.path.insert(0, %r)
 import run
 class Touched(Exception): pass
@@ -21,6 +22,8 @@ run.eval_leaks = lambda *a: []
 run.unhash = lambda *a: None
 run.check_tasks = lambda *a: None
 run.repo_soul = lambda: (None, None)
+if os.environ.get("TEST_MANIFEST"):
+    run.check_drift.MANIFEST = os.environ["TEST_MANIFEST"]
 run.drift_report = boom
 run.sync_profile = boom
 run.vps = boom
@@ -41,9 +44,17 @@ def drive(args, **env):
 
 class RunRefusal(unittest.TestCase):
     def test_another_user_is_refused_before_any_host_call(self):
-        r = drive([], TELMA_USER="bob")
+        # Since step 3b the owner's manifest says {{HOME}}; the refusal is for one that still hard-codes /home/agent.
+        manifest = Path(tempfile.mkdtemp()) / "deploy.manifest"
+        manifest.write_text("vps/a.sh /home/agent/.hermes/scripts/a.sh exact agent:agent 755 none\n")
+        r = drive([], TELMA_USER="bob", TEST_MANIFEST=str(manifest))
+        self.assertIn("outside /home/bob", r.stdout + r.stderr)
         self.assertIn("EXIT", r.stdout, r.stdout + r.stderr)
         self.assertNotIn("TOUCHED", r.stdout)
+
+    def test_another_user_reaches_the_host_step_with_the_owners_manifest(self):
+        r = drive([], TELMA_USER="bob")
+        self.assertIn("TOUCHED", r.stdout, r.stdout + r.stderr)
 
     def test_owner_default_reaches_the_host_step(self):
         r = drive([])

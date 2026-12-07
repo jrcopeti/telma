@@ -239,5 +239,61 @@ class DeployPrints(unittest.TestCase):
         self.assertNotIn("not printed without --eval-run", self.f.out)
 
 
+class RepoFiles(unittest.TestCase):
+    """Step 3b: the repo's own files carry the placeholders, and filled they are the owner's live files."""
+    ROOT = Path(__file__).resolve().parent
+    FILES = ["deploy.manifest", "hermes/config.overrides.yaml", "hermes/brain-triage-prompt.txt",
+             "cron-alert.hooks.yaml", "exfil-tripwire.hooks.yaml"]
+
+    @classmethod
+    def drift(cls):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("check_drift_3b", SCRIPT)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def values(self, **extra):
+        return {"HOME": "/home/agent", "USER": "agent", "TIMEZONE": "Europe/Berlin", **extra}
+
+    def test_no_file_hard_codes_the_owners_home(self):
+        for name in self.FILES:
+            self.assertNotIn("/home/agent", (self.ROOT / name).read_text(), name)
+
+    def test_raw_yaml_files_still_parse(self):
+        for name in ("hermes/config.overrides.yaml", "cron-alert.hooks.yaml", "exfil-tripwire.hooks.yaml"):
+            self.assertIsNotNone(yaml.safe_load((self.ROOT / name).read_text()), name)
+
+    def test_filled_with_the_owners_values_is_the_live_config(self):
+        mod = self.drift()
+        path = "vps/hermes/config.overrides.yaml"
+        cfg = mod.filled_yaml((self.ROOT / "hermes/config.overrides.yaml").read_bytes(), path, self.values())
+        self.assertEqual(cfg["model"]["default"], "deepseek/deepseek-v4.1-flash")
+        self.assertEqual([f["model"] for f in cfg["fallback_providers"]],
+                         ["inclusionai/ling-3.2-flash:free", "baidu/ernie-5.5-flash-preview:free"])
+        self.assertEqual(cfg["timezone"], "Europe/Berlin")
+        self.assertEqual(cfg["terminal"]["cwd"], "/home/agent/brain")
+        self.assertEqual(cfg["terminal"]["docker_volumes"][0], "/home/agent/brain:/workspace/brain")
+        self.assertIn("/home/agent/brain:/home/agent/brain", cfg["terminal"]["docker_volumes"])
+        self.assertEqual(cfg["skills"]["external_dirs"], ["/home/agent/brain/skills"])
+        self.assertEqual(cfg["hooks"]["pre_tool_call"][0]["command"], "/home/agent/.hermes/agent-hooks/guard-network.sh")
+
+    def test_another_home_and_a_model_override_reach_the_config(self):
+        mod = self.drift()
+        cfg = mod.filled_yaml((self.ROOT / "hermes/config.overrides.yaml").read_bytes(), "x",
+                              self.values(HOME="/home/ana", MODEL="vendor/m:free", TIMEZONE="America/Sao_Paulo"))
+        self.assertEqual(cfg["model"]["default"], "vendor/m:free")
+        self.assertEqual(cfg["timezone"], "America/Sao_Paulo")
+        self.assertTrue(all("/home/agent" not in v for v in cfg["terminal"]["docker_volumes"]))
+        self.assertEqual(cfg["fallback_providers"][0]["model"], "inclusionai/ling-3.2-flash:free")
+
+    def test_the_manifest_and_the_prompt_fill_to_the_owners_paths(self):
+        mod = self.drift()
+        line = next(l for l in (self.ROOT / "deploy.manifest").read_text().splitlines() if "sync-brain.py" in l)
+        self.assertIn("/home/agent/.hermes/scripts/sync-brain.py", mod.fill_text(line, self.values(), "m"))
+        prompt = mod.fill_text((self.ROOT / "hermes/brain-triage-prompt.txt").read_text(), self.values(), "p")
+        self.assertTrue(prompt.startswith("The brain is at /home/agent/brain:"))
+
+
 if __name__ == "__main__":
     unittest.main()

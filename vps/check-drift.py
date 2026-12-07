@@ -381,8 +381,8 @@ def collect(request):
 
 
 def refuse_foreign_home(rows):
-    """Until the manifest's host paths follow TELMA_USER (docs/setup/PLAN.md step 3), another user would
-    be compared against, and written over, the paths of /home/agent."""
+    """A manifest row with a hard-coded home outside TELMA_USER's would compare against, and write over,
+    another user's files. The repo's manifest says {{HOME}}, so this catches a hand-edited one."""
     stray = [r["host"] for r in rows if r["host"].startswith("/home/") and not r["host"].startswith(HOME + "/")]
     if stray:
         raise Stop(f"TELMA_USER={USER}, but {MANIFEST} has host paths outside {HOME}: {stray[0]}")

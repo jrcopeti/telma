@@ -49,6 +49,11 @@ filled after the file is read, so a value can't change the file's shape. The own
 recognised by `origin`'s URL (as set, or after a git `insteadOf` rewrite); an ssh host alias from
 `~/.ssh/config` is not resolved, so the owner's `origin` should name `github.com`.
 
+The files now carry them: `{{HOME}}` in the manifest's host paths, the config overrides (the sandbox
+paths, the brain mounts and the hook commands), the job prompt and both hook snippets, and in the
+config overrides `{{TIMEZONE}}` and the three model keys with the owner's chain as their defaults.
+Filled with the owner's values, every file is what is live.
+
 ## Her settings
 
 Most of `~/.hermes/config.yaml` is Hermes's own defaults, written by its installer.
@@ -142,9 +147,8 @@ hooks once. That is expected. It needs an ssh alias with root access: `agents-vp
 and the eval reuse them. `TELMA_USER` can't be `root` or `ticket-bay-bot`. `TELMA_SOLO=1` says the
 host has Telma alone: only her Hermes install is compared, not the bot's or `/opt/hermes-guard`.
 Without it all three must be there and on one commit, as on the owner's host. The `hermes` line says
-how many installs it compared. The manifest's host paths still say `/home/agent` until step 3 of
-`docs/setup/PLAN.md`, so `check-drift.py`, `deploy.py` (also `--deployed`) and the eval's `run.py`
-refuse another `TELMA_USER` until then. Every direct ssh call puts the host after `--`.
+how many installs it compared. The manifest's host paths say `{{HOME}}` and follow `TELMA_USER`; `check-drift.py`, `deploy.py`
+(also `--deployed`) and the eval's `run.py` refuse a manifest that still hard-codes another user's home. Every direct ssh call puts the host after `--`.
 
 ## Deploying a change, step by step
 

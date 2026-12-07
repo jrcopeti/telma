@@ -71,10 +71,13 @@
     "factory/dashboard.html",
     "vps/*",
     "evals/*",
-    "SECURITY.md"
+    "SECURITY.md",
+    "factory/*",
+    ".gitignore",
+    "LICENSE"
   ],
   "auto_merge": {
-    "enabled": false
+    "enabled": true
   },
   "ports": {
     "base": 5100,

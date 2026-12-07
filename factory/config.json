@@ -67,14 +67,9 @@
     "README.md",
     "docs/threat-model.md",
     "AGENTS.md",
-    "factory/conventions.md",
-    "factory/dashboard.html",
     "vps/*",
-    "evals/*",
     "SECURITY.md",
-    "factory/*",
-    ".gitignore",
-    "LICENSE"
+    "factory/*"
   ],
   "auto_merge": {
     "enabled": true

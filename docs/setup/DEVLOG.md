@@ -255,3 +255,23 @@
 - Found and left for the owner: step 7 needs Verify (step 8) to exist and is more than one PR;
   `triage-gate.sh` (`TZ=Europe/Berlin`) and `evals/eval_profile.py` (the model) have no step, though the
   plan says to settle them before step 9.
+
+## 2026-12-07: step 7 split, and the two orphans get steps
+
+- `deploy.py --deployed` moved `deployed` past #126 and #127; #129 (2b and 3b done) is merged.
+- Old step 7 (releases and `--update`) ran Verify, which old step 8 wrote, and was several PRs. Verify is
+  now step 7 (after `check-brain.py`, step 5). Releases and `--update` are 8a (HEAD at a release tag, how
+  the owner cuts one), 8b (find, show and copy the newest release's files) and 8c (config keys, jobs, brain
+  skills, restart, Verify, the release's eval record; AGENTS.md's eval rule). Nothing was filed under the
+  old numbers.
+- `triage-gate.sh` computes the triage hour with `TZ=Europe/Berlin`: step 3d makes it a `redacted` file
+  with `TZ={{TIMEZONE}}`, as `SOUL.md` is. `trial.py` discards any trial answered by a model other than
+  `eval_profile.MODEL`, so a user's own chain would discard every trial: step 3e reads the model from
+  the filled config instead. Neither runs the eval.
+- The factory has no dependency order (`factory/bin/job queue` lists every labelled issue, and
+  `concurrency` is 3), so later steps are filed without the `factory` label and the owner adds it once
+  what they need has merged (the plan's Needs the owner).
+- Review round: the `--deployed` move is no longer listed as pending; step 9 waits for 3d and 3e too; 3d's
+  Done when says a missing `TIMEZONE` stops and the filled file equals the live one; 3e's says the default
+  equals the model the last full run stamped. A grep of `AGENTS.md`, `README.md`, `vps/README.md` and
+  `docs/deploy/PLAN.md` found no mention of old steps 7 or 8.

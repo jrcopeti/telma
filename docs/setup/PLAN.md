@@ -117,7 +117,7 @@ verified" date.
   covers the owner's Telma. A user's `--update` takes the release's record instead of a results
   file, since the user's filled files differ from the owner's only in placeholder values. A release
   whose eval the owner skipped, or a user on an untested chain or Hermes version, is named before
-  the yes. AGENTS.md says this in step 7, when `--update` exists.
+  the yes. AGENTS.md says this in step 8c, when `--update` exists.
 - **Verify speaks plainly.** `setup/verify.py` runs `check-drift.py` and `check-brain.py` and says
   "all good", or for each problem what is wrong and what to do (ask the agent, or the command), in
   words a reader who can't read a diff follows. The raw output stays a flag away for the agent.
@@ -146,22 +146,27 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 | 3a | Fill placeholders in the manifest's host path and owner column (`{{HOME}}`, `{{USER}}`) and in `subset` mode before comparing; `deploy.py` prints the `hermes config set` commands filled. Add `{{KEY:default}}` placeholders, the key ending at the first colon and allowed digits (widen `PLACEHOLDER` in `check-drift.py`), and refuse model values in the owner's clone; apply a user's with the untested warning, past the eval gate. | Tests cover a home other than `/home/agent` in every mode, `{{FALLBACK_1:…:free}}` used and overridden, every raw YAML file still parsing, a model value refused in the owner's clone for each `origin` URL form, and a model value applied for a user on `agent` and `agents-vps`. | Done 2026-12-05 (#126) |
 | 3b | Put `{{HOME}}` in `deploy.manifest`, `config.overrides.yaml`, `brain-triage-prompt.txt` and both `*.hooks.yaml`, and `{{TIMEZONE}}` and the three model placeholders in `config.overrides.yaml`. | The owner's check is clean with the placeholders filled and no model values set. | Done 2026-12-07 (#127) |
 | 3c | Put `{{HOME}}` and `{{AGENT_NAME:Telma}}` in `SOUL.md` (the default keeps the owner's values file as it is: a placeholder with no default and no value stops the check). | Tests cover `{{AGENT_NAME:Telma}}` used and overridden; the eval ran with the owner's yes, or the owner waived it; the owner's check is clean. | todo |
+| 3d | **Triage hour:** `triage-gate.sh` takes its timezone from `{{TIMEZONE}}`: change its manifest mode from `exact` to `redacted` and replace `TZ=Europe/Berlin` with `TZ={{TIMEZONE}}`. | Tests cover the hour computed in the filled timezone and `TRIAGE_HOUR` still overriding it; `test-triage-gate.sh` still passes; a missing `TIMEZONE` stops the check before ssh, as in 3b; the owner's check is clean with `TIMEZONE=Europe/Berlin`, the filled file equal to the live one. | todo |
+| 3e | **The eval's model:** `evals/eval_profile.py` reads the model from the filled `config.overrides.yaml` (the `MODEL` placeholder and its default) instead of naming it, so `trial.py` keeps a user's trials answered by the user's own chain. No eval is run. | Tests cover the stamp's model with no `MODEL` in the values file (the default) and with one set, and a trial answered by another model still discarded; the default equals the `deepseek/deepseek-v4.1-flash` the last full run stamped. | todo |
 | 4 | Pin Hermes: add `vps/hermes/VERSION`, holding the release and commit that `hermes --version` prints on its first line (today `v0.23.2` and `ae2a81ccc00e`); `check-drift.py` reads that line on the host and compares both; a first line it can't read is drift, not a pass. | The check reports the version line; a fake host with another version shows drift. | todo |
 | 5 | Write `setup/check-brain.py`, its tests and its CI job. | It passes on a copy of `brain-template` and names each missing path on a broken copy. | todo |
 | 6 | Generalise `vps/kill-switch.md` (any host is the default, ticket-bay-bot one aside), and write `~` for the agent user's home in `vps/README.md` and `brain-skills/README.md`. | Each reads correctly for a host with Telma alone under another user. | todo |
-| 7 | Releases and `deploy.py --update`: accept HEAD at a release tag on `origin/main`; find the newest release that descends from the deployed commit, print its notes, one yes, apply it all (files, config keys, jobs, brain skills), restart, run Verify; take the release's eval record. Write how the owner cuts a release in `docs/deploy/PLAN.md`; AGENTS.md's eval rule names the user's case. | Tests cover an update across two releases, a release changing a config key, a job and a brain skill (all applied), a release with a skipped eval named before the yes, a deployed commit that is not a release, a newer release that isn't after it (not offered), a release tag off `origin/main` (refused), a user on an untested chain told before the yes, and nothing to update; the owner cuts the first release. | todo |
-| 8 | Write `setup/verify.py`: plain words over `check-drift.py` and `check-brain.py`, raw output behind a flag. | Tests cover all good, drift, a missing brain path and an unreachable host, each with the line a user sees and what to do. | todo |
+| 7 | Write `setup/verify.py`: plain words over `check-drift.py` and `check-brain.py`, raw output behind a flag. | Tests cover all good, drift, a missing brain path and an unreachable host, each with the line a user sees and what to do. | todo |
+| 8a | **Releases:** `deploy.py` accepts HEAD at a release tag on `origin/main` as well as `main` as pushed. Write how the owner cuts a release (an annotated tag `release/<date>-<n>`, only on a commit that is `deployed`, its message saying in plain words what changed, what the user will notice and whether the eval ran) in `docs/deploy/PLAN.md`. | Tests cover HEAD at a release tag on `origin/main` (accepted), a release tag off `origin/main` (refused) and `main` as pushed (still accepted). | todo |
+| 8b | **`deploy.py --update`, the files:** fetch the `release/*` tags, find the newest release that descends from the deployed commit, print its notes, ask one yes, check it out and copy its files. For plain clones only. | Tests cover an update across two releases, a deployed commit that is not a release, a newer release that isn't after the deployed commit (not offered), a release tag off `origin/main` (refused) and nothing to update. | todo |
+| 8c | **`deploy.py --update`, the rest:** also apply the release's Hermes config keys, jobs and brain skills, restart, and run Verify (`setup/verify.py`, step 7). Take the release's eval record in place of a results file. AGENTS.md's eval rule names the user's case. | Tests cover a release changing a config key, a job and a brain skill (all applied), a release with a skipped eval named before the yes, a user on an untested chain told before the yes, and Verify run after the restart. | todo |
 | 9 | Write `setup/SETUP.md` and `setup/answers.example` for the reader above, with screenshots for the Discord and GitHub ☝️ stops (no IDs in them), plus a CI check that every `vps/` path the guide names exists. | The guide covers Step 0 (with the Mac or server question), the install from the newest release, Verify, Updating (`deploy.py --update`) and the private-copy aside; CI is green. | todo |
 | 10 | Check `telma-test` can't clash with the live agents: systemd unit names, gateway ports, rootless Docker, `/opt/hermes-guard`, the network guard's uid rules, alert webhooks. | Each shared piece is listed in the devlog as separate or handled, and the owner says go. | todo |
 | 11 | Run the guide as `telma-test` on the VPS with a fresh agent, from a plain clone; fix the guide and add Traps from the run; link it from the README; add "Last verified"; delete `telma-test`. | Verify passes on the run, `check-drift.py` is clean for `telma-test`, its refs came back from its host log in a second clone, `deploy.py --update` took it to a newer release, and the user is gone afterwards. | todo |
 
 ## Needs the owner
 
-- A yes before each `check-drift.py` or `deploy.py` run against the live host (steps 3c, 4, 7, 11).
-- `python3 vps/deploy.py --deployed` at a terminal, to move `deployed` (tag and host log) past #126 and #127, before step 3c's check.
+- A yes before each `check-drift.py` or `deploy.py` run against the live host (steps 3c, 3d, 4, 8b, 8c, 11).
 - Step 2b's first full deploy: until the owner runs one, the deploy line and the pushed `deploy/*` tag are tested but not seen live (only a `--deployed` line is in the host log).
 - Step 3c: the eval with the owner's yes, or the owner's waiver; it changes `SOUL.md`.
-- Step 7: each release, cut by the owner, with its plain-words notes.
+- Step 3d: a yes to deploy `triage-gate.sh`, whose manifest mode changes.
+- Step 8a: each release, cut by the owner, with its plain-words notes; the first one before step 8c's tests can be tried live.
+- Labelling: the factory has no dependency order, so the owner puts `factory` on a later step once what it needs has merged: 7 after 5, 8b after 8a, 8c after 7 and 8b, 9 after 3d, 3e and 8c.
 - Step 10: the go for a second Hermes on the live host.
 - Step 11: a yes to create `telma-test`; the ☝️ steps (a throwaway Discord server, a test brain from
   the template, an OpenRouter key); a yes for each job switch-on; a yes to delete the user.
@@ -176,17 +181,15 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 | [docs/deploy/PLAN.md](../deploy/PLAN.md), [vps/README.md](../../vps/README.md) | `refs/telma/`, `DEPLOY_TAGS`, the host log and refs brought back from it. | 2b |
 | [docs/evals/PLAN.md](../evals/PLAN.md) | How to run the eval against another host and user. | 2 |
 | [docs/deploy/PLAN.md](../deploy/PLAN.md) | The filled-`SOUL.md` and values-file decisions cover the new placeholders. | 3a |
+| [docs/evals/PLAN.md](../evals/PLAN.md) | The eval stamps the model from the filled config. | 3e |
 | [vps/kill-switch.md](../../vps/kill-switch.md), [vps/brain-skills/README.md](../../vps/brain-skills/README.md) | Any host and user. | 6 |
-| [docs/deploy/PLAN.md](../deploy/PLAN.md), [vps/README.md](../../vps/README.md) | Releases, how the owner cuts one, `deploy.py --update`. | 7 |
-| [AGENTS.md](../../AGENTS.md) | The eval rule covers the owner's Telma; a user's update takes the release's eval record. | 7 |
+| [docs/deploy/PLAN.md](../deploy/PLAN.md), [vps/README.md](../../vps/README.md) | Releases and how the owner cuts one (8a); `deploy.py --update` (8b, 8c). | 8a–8c |
+| [AGENTS.md](../../AGENTS.md) | The eval rule covers the owner's Telma; a user's update takes the release's eval record. | 8c |
 | [README.md](../../README.md) | Quick Start links `setup/SETUP.md`. | 11 |
 
 ## Open
 
-- **Step 7 comes before step 8, but `--update` runs Verify,** and step 7 is several PRs. The owner decides the split and the order.
-- **Files outside 3b still hard-code the owner's setup:** `vps/triage-gate.sh` computes the triage hour
-  with `TZ=Europe/Berlin`, so it ignores `{{TIMEZONE}}`; `evals/eval_profile.py` names the model;
-  `vps/kill-switch.md` has `/home/agent` paths (step 6). Settle the first two before step 9.
+- **Files outside 3b that still hard-code the owner's setup:** `vps/kill-switch.md` has `/home/agent` paths (step 6); `triage-gate.sh` and `eval_profile.py` are steps 3d and 3e.
 - **The Lima and VPS branches of Step 1 aren't re-run** by the acceptance run; they rest on the
   owner's earlier runs.
 - **The acceptance run is by an agent, not a non-developer.** Whether the guide reads well for its

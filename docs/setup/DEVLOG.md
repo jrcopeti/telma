@@ -304,3 +304,17 @@
 - Tests: the default, a set `MODEL`, a discarded trial for both, the default equal to the model the last full
   run stamped, a `Stop` and a config without a model, and the run stopping before any host call.
   No eval was run; the fallback providers are still cleared by the profile.
+- CI, after the owner's feedback on the PR: `eval-grader` failed because the stamp tests called
+  `eval_model()`, which needs `info/private-values`; the gate passed locally only because the owner's
+  machine has that file. The tests now patch `eval_model`. The merge of `origin/main` conflicted in
+  `docs/setup/PLAN.md` in a way the base-sync script can't resolve (a bullet that isn't a Steps-table row),
+  so the builder merged by hand.
+- The adversarial review then found that `eval-grader` installs no PyYAML, which `ModelTest` and
+  `VerdictTest` need (check-drift parses the config). The builder skipped those tests when `yaml` was
+  missing, so a runner without it would run fewer tests and still pass. That was the wrong fix: the tests
+  must not skip.
+- Fixed outside the factory, by the owner's request: `eval-grader` now installs `python3-yaml` (the same
+  step `drift-check` has) and the `skipUnless` guards are gone. The factory couldn't make this change:
+  `.github/*` is in `protected_paths` in `factory/config.json`, so its agents may not edit the workflow,
+  and the guards can only go once the step exists. The job's reviewers and approver did not see this last
+  commit; `factory/checks.sh` passed on it and so did every CI check.

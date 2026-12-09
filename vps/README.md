@@ -12,14 +12,14 @@ Telma shares one VPS with ticket-bay-bot. The bot's repo describes the same host
 
 | User | What it runs |
 |---|---|
-| `agent` | Telma: her own Hermes install (`~/.hermes/hermes-agent`), rootless Docker. Her sandbox starts with `--network=none`; web and browser run in her Hermes process on the host. Host-side jobs: [sync-brain](sync-brain.py), [memory-diff](memory-diff.sh) and [tripwire-health](tripwire-health.sh). Three hooks: the [network guard](guard-network.sh), the [exfil tripwire](exfil-tripwire.py) and the [cron alert](cron-alert.py). |
+| `agent` (the default name) | Telma: her own Hermes install (`~/.hermes/hermes-agent`), rootless Docker. Her sandbox starts with `--network=none`; web and browser run in her Hermes process on the host. Host-side jobs: [sync-brain](sync-brain.py), [memory-diff](memory-diff.sh) and [tripwire-health](tripwire-health.sh). Three hooks: the [network guard](guard-network.sh), the [exfil tripwire](exfil-tripwire.py) and the [cron alert](cron-alert.py). |
 
 The bot runs as `ticket-bay-bot`, next to `ticket-bay-app` and `skills-sync`. Both agents' homes are
 `750`, so neither can read the other's files.
 
 ## Where each file is deployed
 
-`~` is Telma's home, `/home/agent`. [`deploy.manifest`](deploy.manifest) lists each file with its
+`~` is the agent user's home: `/home/agent` by default, or the home of `TELMA_USER`. [`deploy.manifest`](deploy.manifest) lists each file with its
 owner and mode.
 
 | In this repo | On the VPS |

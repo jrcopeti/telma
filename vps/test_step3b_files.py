@@ -1,6 +1,8 @@
 """Step 3b: the repo files carry the placeholders (found by an adversarial pass), and a forgotten TIMEZONE stops early.
+Step 3d: triage-gate.sh takes its hour from {{TIMEZONE}}, and a shell file refuses a TIMEZONE that isn't a zone name.
 Run: python3 -m unittest vps/test_step3b_files.py"""
 import importlib.util
+import os
 import re
 import shutil
 import subprocess
@@ -12,7 +14,8 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_check_drift import Fake, SCRIPT  # noqa: E402
+from test_check_drift import OWNER as FILE_OWNER, SCRIPT, Fake  # noqa: E402
+from test_deploy import DeployFake  # noqa: E402
 from test_placeholders import placeholder_fake  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
@@ -26,6 +29,16 @@ def drift():
     m = importlib.util.module_from_spec(s)
     s.loader.exec_module(m)
     return m
+
+
+_drift = []
+
+
+def drift_once():
+    """One module for the file, so its Stop is the one the tests catch."""
+    if not _drift:
+        _drift.append(drift())
+    return _drift[0]
 
 
 class Hardcodes(unittest.TestCase):
@@ -105,6 +118,123 @@ class DeployPrintsTimezone(unittest.TestCase):
         code2 = code.replace("'USER':'agent'", "'USER':'agent','TIMEZONE':'Asia/Tokyo'")
         r = subprocess.run([sys.executable, "-c", code2], cwd=REPO, capture_output=True, text=True)
         self.assertIn("hermes config set timezone Asia/Tokyo", r.stdout, r.stdout + r.stderr)
+
+
+GATE = REPO / "vps/triage-gate.sh"
+GOOD = ["Europe/Berlin", "America/Argentina/Buenos_Aires", "Etc/GMT+3"]
+BAD = ["Europe/Berlin; touch x", "$(id)", "`id`", "a b", "Europe/Berlin\n", ""]
+
+
+def fill(tz):
+    return drift_once().filled(GATE.read_bytes(), "vps/triage-gate.sh", {**OWNER, "TIMEZONE": tz})
+
+
+class Gate(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.t = Path(self.tmp.name)
+        (self.t / "brain/inbox").mkdir(parents=True)
+        (self.t / "bin").mkdir()
+        # a date that reports the TZ it was given, so the hour needs no wall clock
+        (self.t / "bin/date").write_text('#!/bin/sh\necho "$TZ"\n')
+        (self.t / "bin/date").chmod(0o755)
+
+    def run_gate(self, tz, **env):
+        script = self.t / "gate.sh"
+        script.write_bytes(fill(tz))
+        e = {**os.environ, "PATH": f"{self.t}/bin:{os.environ['PATH']}", "BRAIN_DIR": str(self.t / "brain"),
+             "TRIAGE_GATE_STATE": str(self.t / "state"), "TRIAGE_JOBS_FILE": str(self.t / "jobs.json"), **env}
+        return subprocess.run(["bash", str(script)], env=e, capture_output=True, text=True).stdout
+
+    def test_the_hour_is_computed_in_the_filled_zone(self):
+        for tz in ("Asia/Tokyo", "America/Sao_Paulo"):
+            script = self.t / "gate.sh"
+            script.write_bytes(fill(tz))
+            self.assertIn(f"TZ={tz} date +%H", script.read_text())
+            # the stub prints the zone, which is not an hour, so the gate fails to match 09 and stays quiet
+            self.assertEqual(self.run_gate(tz), "")
+
+    def test_the_hour_is_that_zones_not_berlins(self):
+        (self.t / "bin/date").write_text('#!/bin/sh\ncase "$TZ" in Asia/Tokyo) echo 09;; *) echo 03;; esac\n')
+        self.assertIn("inbox", self.run_gate("Asia/Tokyo"))
+        self.assertEqual(self.run_gate("Europe/Berlin"), "")
+
+    def test_triage_hour_still_wins(self):
+        self.assertIn("inbox", self.run_gate("Asia/Tokyo", TRIAGE_HOUR="09"))
+        self.assertEqual(self.run_gate("Asia/Tokyo", TRIAGE_HOUR="03"), "")
+
+    def test_berlin_fill_equals_the_script_before_the_change(self):
+        # testdata holds the script as it was on main before step 3d, with Berlin spelled out
+        self.assertEqual(fill("Europe/Berlin"), (REPO / "vps/testdata/triage-gate.berlin.sh").read_bytes())
+
+    def test_no_literal_zone_outside_the_placeholder(self):
+        for line in GATE.read_text().splitlines():
+            for tok in re.split(r"\{\{[^}]*\}\}", line):
+                self.assertNotIn("Europe/Berlin", tok)
+        self.assertIn("TZ={{TIMEZONE}}", GATE.read_text())
+
+
+class Guard(unittest.TestCase):
+    def test_bad_values_are_refused_and_zone_names_fill(self):
+        m = drift_once()
+        for tz in BAD:
+            with self.assertRaises(m.Stop, msg=repr(tz)) as c:
+                fill(tz)
+            self.assertIn("TIMEZONE", str(c.exception))
+            self.assertIn("private-values", str(c.exception))
+        for tz in GOOD:
+            self.assertIn(f"TZ={tz} date", fill(tz).decode())
+
+    def test_yaml_and_plain_text_without_the_placeholder_are_untouched(self):
+        m = drift_once()
+        self.assertEqual(m.filled(b"no zone here\n", "x", {**OWNER, "TIMEZONE": "a b"}), b"no zone here\n")
+
+
+class MissingOrBad(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.f = f = DeployFake(Path(self.tmp.name))
+        row = f"vps/triage-gate.sh  {{{{HOME}}}}/.hermes/scripts/triage-gate.sh  redacted  {FILE_OWNER}  755  none\n"
+        real = [l for l in (REPO / "vps/deploy.manifest").read_text().splitlines() if l.startswith("vps/triage-gate.sh")][0]
+        self.assertEqual(real.split()[:3] + real.split()[4:], row.split()[:3] + row.split()[4:])  # the real row, owner aside
+        f.write_repo({"vps/triage-gate.sh": GATE.read_text(),
+                      "vps/deploy.manifest": (f.repo / "vps/deploy.manifest").read_text().rstrip("\n") + "\n" + row})
+        f.git("tag", "deployed")
+        f.commit()
+        f.push()
+        f.write_host("/home/agent/.hermes/scripts/triage-gate.sh", fill("Europe/Berlin").decode(), 0o755)
+        self.pv = f.repo / ".git/info/private-values"
+        self.ssh_log = f.bin / "ssh.log"
+        ssh = f.bin / "ssh"
+        ssh.write_text(f'#!/bin/sh\necho "$@" >> {self.ssh_log}\nexit 1\n')
+        ssh.chmod(0o755)
+
+    def test_check_drift_without_timezone_exits_2_naming_it(self):
+        self.f.run(TELMA_SOLO="1")
+        self.assertEqual(self.f.code, 2, self.f.out)
+        self.assertIn("TIMEZONE", self.f.out)
+        self.assertIn("private-values", self.f.out)
+        self.assertFalse(self.ssh_log.exists())
+
+    def test_deploy_without_timezone_exits_2_naming_it(self):
+        self.f.deploy("vps/triage-gate.sh", answers="y\n")
+        self.assertEqual(self.f.code, 2, self.f.out)
+        self.assertIn("TIMEZONE", self.f.out)
+        self.assertFalse(self.ssh_log.exists())
+
+    def test_a_bad_timezone_value_stops_the_check(self):
+        self.pv.write_text(self.pv.read_text() + "TIMEZONE=Europe/Berlin; touch x\n")
+        self.f.run(TELMA_SOLO="1")
+        self.assertEqual(self.f.code, 2, self.f.out)
+        self.assertIn("TIMEZONE", self.f.out)
+        self.assertFalse(self.ssh_log.exists())
+
+    def test_the_owner_zone_is_in_sync(self):
+        self.pv.write_text(self.pv.read_text() + "TIMEZONE=Europe/Berlin\n")
+        s = self.f.run(TELMA_SOLO="1")
+        self.assertEqual(s["vps/triage-gate.sh"], "in sync", self.f.out)
 
 
 if __name__ == "__main__":

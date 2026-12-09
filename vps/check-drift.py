@@ -58,6 +58,7 @@ INSTALLS = [f"{HOME}/.hermes/hermes-agent"] + ([] if SOLO else ["/home/ticket-ba
 ENV_FILE = f"{HOME}/.hermes/.env"
 # {{KEY}} or {{KEY:default}}: the key ends at the first colon (model IDs hold colons), digits allowed.
 PLACEHOLDER = re.compile(r"\{\{([A-Z][A-Z0-9_]*)(?::([^{}]*))?\}\}")
+ZONE_NAME = re.compile(r"[A-Za-z0-9_+/-]+")  # what a shell file may paste for {{TIMEZONE}}
 MODEL_KEYS = ("MODEL", "FALLBACK_1", "FALLBACK_2")  # a value for one is the user's own chain
 # Any form of the owner's repo URL: scheme, credentials, port and www. are dropped before the match.
 GITHUB_URL = re.compile(r"(?:[a-z+]+://)?(?:[^/]*@)?(?:www\.)?github\.com(?::\d+(?=/))?[:/]+(.*)", re.I)
@@ -252,7 +253,10 @@ def fill_text(text, values, path):
 
 
 def filled(data, path, values):
-    """A redacted repo file with each placeholder filled from info/private-values."""
+    """A redacted repo file with each placeholder filled from info/private-values. A shell file pastes
+    {{TIMEZONE}} into a command, so the value must be a plain zone name."""
+    if "{{TIMEZONE}}" in data.decode() and "TIMEZONE" in values and not ZONE_NAME.fullmatch(values["TIMEZONE"]):
+        raise Stop(f"{path}: TIMEZONE in info/private-values must be a zone name of letters, digits, / _ + - only (got {values['TIMEZONE']!r})")
     return fill_text(data.decode(), values, path).encode()
 
 

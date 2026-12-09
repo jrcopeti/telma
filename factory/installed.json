@@ -1,5 +1,5 @@
 {
-  "version": "v0.1.4",
+  "version": "v0.1.5",
   "files": {
     ".claude/agents/approver.md": "2c3c1f0b7800a7eb9df5cb2d7b887865a3c65e660f04472036ba0ce7f73551b6",
     ".claude/agents/builder.md": "a007fbe805c83e3ca2d41d299721ac92a97d2a2a70e1eb3c34f68df85e73872b",
@@ -21,6 +21,6 @@
     "factory/bin/preflight": "2779ac7ac0518e7c949c5bf8e4fc8ac49a751a39305a5006a1edcef61cfd4b37",
     "factory/bin/route": "94b6b1d806415266c50ba705ab239f862a7e2352f69be36bb53b1e1b49cd035c",
     "factory/conventions.md": "ed7a6845ccb9fa9414c9f4ca2a79bb1c93c9f063635d52879eadec462dfaee08",
-    "factory/dashboard.html": "c64bc9db073c9869167eb9cc895e428d04f90c9f926ab41cfcc399131f61a2f4"
+    "factory/dashboard.html": "73c996679959032a7194a885f2009ffa309c41e7e0c58b78a416ae337db33695"
   }
 }

@@ -264,8 +264,19 @@ class SoulPlaceholders(unittest.TestCase):
 
     def test_no_literal_home_or_name_outside_a_placeholder(self):
         raw = self.SOUL.read_text()
-        self.assertNotIn("/home/agent", raw)
-        self.assertNotIn("Telma", re.sub(r"\{\{AGENT_NAME:Telma\}\}", "", raw))
+        self.assertNotIn("/home/", re.sub(r"\{\{HOME\}\}", "", raw))
+        self.assertNotIn("telma", re.sub(r"\{\{AGENT_NAME:Telma\}\}", "", raw).lower())
+
+    def test_an_empty_agent_name_line_means_the_default(self):
+        """private_values() leaves out a key with no value, so a blank AGENT_NAME= never empties the prompt."""
+        d = drift_once()
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / "private-values"
+            f.write_text("AGENT_NAME=\nOWNER_NAME=Ana\n")
+            d._cache.clear()
+            d._cache["common"] = f
+            self.assertNotIn("AGENT_NAME", d.private_values())
+            d._cache.clear()
 
     def test_a_missing_owner_name_still_stops(self):
         values = {k: v for k, v in self.VALUES.items() if k != "OWNER_NAME"}

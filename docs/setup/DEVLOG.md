@@ -330,4 +330,3 @@
 - Built without the factory (no `factory` label on the issue, owner's call). The gate passed locally.
 - Still the owner's: the eval for this `SOUL.md` change (or `deploy.py --skip-eval`), and the live
   `check-drift.py` run, which should show `SOUL.md` in sync. 3c stays built, not done, until then.
-

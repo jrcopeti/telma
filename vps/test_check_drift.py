@@ -319,6 +319,14 @@ class CheckDrift(unittest.TestCase):
     def test_a_version_line_with_no_commit_is_drift(self):
         self.version_drift("Hermes Agent v0.23.2 (2026.9.24) · stable")
 
+    def test_login_output_above_the_version_line_is_skipped(self):
+        wrapper = self.f.bin / "bash"
+        wrapper.write_text(f"#!/bin/sh\necho 'Welcome to the VPS'\nexec {shutil.which('bash')} \"$@\"\n")
+        wrapper.chmod(0o755)
+        self.f.run()
+        self.assertIn("version" + " " * 37 + " ok v0.23.2 ae2a81ccc00e\n", self.f.out)
+        self.assertEqual(self.f.code, 0, self.f.out)
+
     def test_an_empty_version_line_is_drift(self):
         self.version_drift("")
 

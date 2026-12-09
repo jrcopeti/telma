@@ -151,7 +151,8 @@ code, text = run(req["as_agent"] + ["hermes hooks doctor"])
 lines = [l for l in text.splitlines() if l.strip()]
 out["doctor"] = {"code": code, "last": lines[-1].strip() if lines else ""}
 code, text = run(req["as_agent"] + ["hermes --version"])
-out["version"] = {"code": code, "first": text.split("\n", 1)[0].strip()[:200]}
+banner = [l.strip() for l in text.splitlines() if l.startswith("Hermes Agent ")]  # her login profile may print above it
+out["version"] = {"code": code, "first": (banner or [""])[0][:200]}
 print(json.dumps(out))
 '''
 

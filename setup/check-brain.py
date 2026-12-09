@@ -22,7 +22,7 @@ MOUNTED = [
 # vps/brain-skills/
 SKILLS = [(f"skills/{name}/SKILL.md", FILE) for name in ("capture", "ask-brain", "triage", "lint")]
 # vps/sync-brain.py, FOLDERS and ALLOWED
-SYNC = [(f"{name}", DIR) for name in
+SYNC = [(name, DIR) for name in
         ("inbox", "sources", "notes", "guidelines", "decisions", "projects", "intents")] + [("index.md", FILE)]
 REQUIRED = MOUNTED + SKILLS + SYNC
 

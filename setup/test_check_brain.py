@@ -117,8 +117,14 @@ class Drift(unittest.TestCase):
         text = read("vps", "hermes", "config.overrides.yaml")
         prefix = "{{HOME}}/brain/"
         found = set()
-        for host in re.findall(r'^\s*-\s*"(\{\{HOME\}\}/brain/[^:"]+)', text, re.M):
-            found.add(host[len(prefix):])
+        lines = text.split("docker_volumes:\n", 1)[1].splitlines()
+        for line in lines:
+            item = re.match(r"\s+-\s+[\"']?([^\"'\s]+)", line)
+            if not item:
+                break
+            host = item.group(1).split(":")[0]
+            if host.startswith(prefix):
+                found.add(host[len(prefix):])
         self.assertEqual(found, {rel for rel, _ in cb.MOUNTED})
 
     def test_sync_folders_match(self):

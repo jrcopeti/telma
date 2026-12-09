@@ -9,7 +9,7 @@ B=${BRAIN_DIR:-$HOME/brain}
 S=${TRIAGE_GATE_STATE:-$HOME/.triage-gate.state}
 J=${TRIAGE_JOBS_FILE:-${HERMES_HOME:-$HOME/.hermes}/cron/jobs.json}
 MAX_RETRIES=3
-hour=${TRIAGE_HOUR:-$(TZ=Europe/Berlin date +%H)}
+hour=${TRIAGE_HOUR:-$(TZ={{TIMEZONE}} date +%H)}
 
 # Every entry's name, plus the content of regular files, so an edit counts as a change. Only regular files
 # are read: a FIFO would block sha256sum forever, and a link or unreadable file still counts by its name.

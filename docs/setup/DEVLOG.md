@@ -277,6 +277,21 @@
   equals the model the last full run stamped. A grep of `AGENTS.md`, `README.md`, `vps/README.md` and
   `docs/deploy/PLAN.md` found no mention of old steps 7 or 8.
 
+## 2026-12-07: step 3d, the triage hour (#132)
+
+- `vps/triage-gate.sh` computes its 09:00 hour with `TZ={{TIMEZONE}}`, and its manifest mode is `redacted`
+  (was `exact`), so `check-drift.py` and `deploy.py` fill it from `info/private-values`. Unquoted, so the
+  file filled with `Europe/Berlin` is byte-equal to the script on main before this change (a test).
+- The raw-text fill pastes the value into a shell command, so `filled()` refuses a `TIMEZONE` that isn't
+  letters, digits, `/`, `_`, `+` or `-`, with a plain message. Refusing was chosen over quoting: quoting would
+  change the filled bytes and a quote in the value could still break it. YAML files, `fill_text` and
+  `filled_yaml` are unchanged. A well-formed name that isn't a real zone still makes `date` fall back to UTC.
+- Tests in `vps/test_step3b_files.py` (the gate's list in `checks.sh` names that file): the zone's hour with a
+  stubbed `date`, `TRIAGE_HOUR` winning, the Berlin byte-equality, a missing `TIMEZONE` stopping both tools with
+  exit 2 before the host, and the refused and accepted values.
+- Still the owner's: the live `check-drift.py` run with `TIMEZONE=Europe/Berlin` and the deploy of
+  `triage-gate.sh`. 3d stays built, not done, until then.
+
 ## 2026-12-07: step 3e, the eval's model
 
 - `eval_profile.MODEL` is gone. `eval_model()` reads `model.default` of `vps/hermes/config.overrides.yaml`

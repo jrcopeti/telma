@@ -28,6 +28,11 @@ class Sent:
 
 
 class RepoSoulTest(unittest.TestCase):
+    def setUp(self):  # the stamp's model is ModelTest's business: no values file is read here
+        patch = unittest.mock.patch.object(eval_profile, "eval_model", return_value=DEFAULT)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_the_profile_gets_the_repos_bytes_after_hers_and_only_when_asked(self):
         soul = "You keep Ana's brain.\n".encode()
         with unittest.mock.patch.object(eval_profile, "vps", sent := Sent()):
@@ -131,6 +136,8 @@ class VerdictTest(unittest.TestCase):
 
 
 class StampTest(unittest.TestCase):
+    setUp = RepoSoulTest.setUp
+
     def test_the_stamp_carries_the_two_soul_hashes_and_no_config_hashes(self):
         with unittest.mock.patch.object(eval_profile, "vps", Sent("Hermes 1\nsoul=host\neval=eval\n")):
             stamp = eval_profile.setup_stamp("b")

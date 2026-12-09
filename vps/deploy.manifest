@@ -8,7 +8,7 @@
 vps/sync-brain.py                 {{HOME}}/.hermes/scripts/sync-brain.py          exact     {{USER}}:{{USER}}  755  none
 vps/brain-files.py                {{HOME}}/.hermes/scripts/brain-files.py         exact     {{USER}}:{{USER}}  644  none
 vps/memory-diff.sh                {{HOME}}/.hermes/scripts/memory-diff.sh         exact     {{USER}}:{{USER}}  755  none
-vps/triage-gate.sh                {{HOME}}/.hermes/scripts/triage-gate.sh         exact     {{USER}}:{{USER}}  755  none
+vps/triage-gate.sh                {{HOME}}/.hermes/scripts/triage-gate.sh         redacted  {{USER}}:{{USER}}  755  none
 vps/tripwire-health.sh            {{HOME}}/.hermes/scripts/tripwire-health.sh     exact     {{USER}}:{{USER}}  755  none
 vps/guard-network.sh              {{HOME}}/.hermes/agent-hooks/guard-network.sh   exact     {{USER}}:{{USER}}  755  reapprove-hook
 vps/exfil-tripwire.py             {{HOME}}/.hermes/agent-hooks/exfil-tripwire.py  exact     {{USER}}:{{USER}}  755  reapprove-hook

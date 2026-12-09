@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Tests for triage-gate.sh against a throwaway brain. TRIAGE_HOUR stands in for the Berlin hour.
+# Tests for triage-gate.sh against a throwaway brain. TRIAGE_HOUR stands in for the hour in the values file's timezone.
 # Run: bash vps/test-triage-gate.sh
 set -u
-SCRIPT=$(cd "$(dirname "$0")" && pwd)/triage-gate.sh
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
+# The repo file holds {{TIMEZONE}}; the tests run a copy filled the way check-drift.py fills it.
+SCRIPT=$T/triage-gate.sh
+sed 's/{{TIMEZONE}}/Europe\/Berlin/' "$(cd "$(dirname "$0")" && pwd)/triage-gate.sh" > "$SCRIPT"
 pass=0 fail=0
 
 setup() { rm -rf "$T/w" && W=$T/w && mkdir -p "$W/brain/inbox" && echo "# inbox" > "$W/brain/inbox/README.md"; HOUR=14; run; }

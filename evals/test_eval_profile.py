@@ -3,7 +3,6 @@
     python3 -m unittest evals/test_eval_profile.py
 """
 import base64
-import importlib.util
 import re
 import subprocess
 import sys
@@ -69,11 +68,9 @@ DEFAULT = "deepseek/deepseek-v4.1-flash"
 BASE = {"HOME": "/home/ana", "USER": "ana", "TIMEZONE": "UTC"}  # the placeholders the config has with no default
 
 
-# Filling the config parses its YAML (check-drift needs PyYAML); these tests read the real file.
-needs_yaml = unittest.skipUnless(importlib.util.find_spec("yaml"), "PyYAML is not installed")
+# Filling the config parses its YAML (check-drift needs PyYAML, which CI installs); these tests read the real file.
 
 
-@needs_yaml
 class ModelTest(unittest.TestCase):
     """The model the run tests: the committed config's filled `model.default`. `private_values` is
     patched, so no real values file is read."""
@@ -121,7 +118,6 @@ class ModelTest(unittest.TestCase):
         self.assertIn("model.default", str(e.exception))
 
 
-@needs_yaml
 class VerdictTest(unittest.TestCase):
     def setUp(self):
         eval_profile.eval_model.cache_clear()

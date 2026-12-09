@@ -344,3 +344,11 @@
   The owner moved `deployed` to `3a4b02a` with `deploy.py --deployed`.
 - The eval waiver above still stands as the record: the run's `lint-1` failure was flaky, not from this change.
 
+
+## 2026-12-09: step 4, Hermes pinned
+
+- Added `vps/hermes/VERSION` (`release=v0.23.2`, `commit=ae2a81ccc00e`, not deployed). The `check-drift.py`
+  collector runs `hermes --version` as the agent user and sends the first line; the laptop matches it against
+  strict patterns and prints a `version` line. A different release or commit, an unreadable line, empty output or a
+  failing command is drift (exit 1); a missing or malformed `VERSION` stops the check (exit 2). The lockstep line is unchanged.
+- Tests with the fake host cover each case. No live run and no deploy: both stay the owner's.

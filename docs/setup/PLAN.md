@@ -17,7 +17,7 @@ new user on the VPS, Verify passes (with `check-drift.py` clean), the README's Q
 guide, its ☝️ stops for Discord and GitHub have screenshots, and the guide carries a "Last
 verified" date.
 
-**Status:** steps 1, 2, 2b, 3a, 3b and 3c are done (#122, #124, #126, #127, #149). The history is in the [devlog](DEVLOG.md).
+**Status:** steps 1, 2, 2b, 3a, 3b, 3c and 4 are done (#122, #124, #126, #127, #149, #155). The history is in the [devlog](DEVLOG.md).
 
 ## Decisions
 
@@ -148,7 +148,7 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 | 3c | Put `{{HOME}}` and `{{AGENT_NAME:Telma}}` in `SOUL.md` (the default keeps the owner's values file as it is: a placeholder with no default and no value stops the check). | Tests cover `{{AGENT_NAME:Telma}}` used and overridden; the eval ran with the owner's yes, or the owner waived it; the owner's check is clean. | Done 2026-12-09 (#149); eval waived by the owner (`lint-1` flaky, filled file equals live); live check clean, `deployed` moved to `3a4b02a` |
 | 3d | **Triage hour:** `triage-gate.sh` takes its timezone from `{{TIMEZONE}}`: change its manifest mode from `exact` to `redacted` and replace `TZ=Europe/Berlin` with `TZ={{TIMEZONE}}`. | Tests cover the hour computed in the filled timezone and `TRIAGE_HOUR` still overriding it; `test-triage-gate.sh` still passes; a missing `TIMEZONE` stops the check before ssh, as in 3b; the owner's check is clean with `TIMEZONE=Europe/Berlin`, the filled file equal to the live one. | Built 2026-12-07; waiting for the owner's live check and deploy |
 | 3e | **The eval's model:** `evals/eval_profile.py` reads the model from the filled `config.overrides.yaml` (the `MODEL` placeholder and its default) instead of naming it, so `trial.py` keeps a user's trials answered by the user's own chain. No eval is run. | Tests cover the stamp's model with no `MODEL` in the values file (the default) and with one set, and a trial answered by another model still discarded; the default equals the `deepseek/deepseek-v4.1-flash` the last full run stamped. | done 2026-12-07 |
-| 4 | Pin Hermes: add `vps/hermes/VERSION`, holding the release and commit that `hermes --version` prints on its first line (today `v0.23.2` and `ae2a81ccc00e`); `check-drift.py` reads that line on the host and compares both; a first line it can't read is drift, not a pass. | The check reports the version line; a fake host with another version shows drift. | todo |
+| 4 | `vps/hermes/VERSION` pins the Hermes release and commit; `check-drift.py` compares them with `hermes --version` and prints a `version` line. | The check reports the version line; a fake host with another version shows drift. | done 2026-12-09 (#155) |
 | 5 | Write `setup/check-brain.py`, its tests and its CI job. | It passes on a copy of `brain-template` and names each missing path on a broken copy. | todo |
 | 6 | Generalise `vps/kill-switch.md` (any host is the default, ticket-bay-bot one aside), and write `~` for the agent user's home in `vps/README.md` and `brain-skills/README.md`. | Each reads correctly for a host with Telma alone under another user. | todo |
 | 7 | Write `setup/verify.py`: plain words over `check-drift.py` and `check-brain.py`, raw output behind a flag. | Tests cover all good, drift, a missing brain path and an unreachable host, each with the line a user sees and what to do. | todo |

@@ -12,6 +12,7 @@ line per check and exits 1 if any fails.
 
 import glob
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +22,32 @@ REPO = FACTORY.parent
 CONFIG = json.loads((FACTORY / "config.json").read_text())
 HOME = Path.home()
 failed = []
+
+
+SKILLS = ("planning-epic", "add-step")  # skills that run in the owner's session, on models.<name>
+
+
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\[\]-]*")  # an Agent-tool alias as one token, so `model=<name>` in job's output parses; same as job's
+
+
+def frontmatter_model(path):
+    """The model: value in a file's closed YAML frontmatter (quotes and a trailing comment dropped), or None."""
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except UnicodeDecodeError:
+        return None
+    if not lines or lines[0].strip() != "---":
+        return None
+    models = []
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return models[0] if len(models) == 1 else None  # two model: lines: which one Claude Code uses is unclear
+        if line.startswith("model:"):
+            value = line.split(":", 1)[1].strip()
+            quoted = re.fullmatch(r"""(["'])(.*?)\1\s*(?:#.*)?""", value)
+            value = quoted.group(2) if quoted else re.split(r"\s#", value, maxsplit=1)[0].strip()
+            models.append(value or None)
+    return None  # never closed: Claude Code doesn't read it as frontmatter
 
 
 def check(name, ok, fix):
@@ -57,14 +84,28 @@ def main(argv):
     block = CONFIG.get("conflicts", {})
     small, model = (block.get("small_lines", 20), block.get("model", "sonnet")) if isinstance(block, dict) else (None, None)
     check("conflicts: small_lines a positive whole number, model a name",
-          isinstance(small, int) and not isinstance(small, bool) and small >= 1 and isinstance(model, str) and bool(model.strip()),
-          "set conflicts.small_lines to a positive whole number (1 or more) and conflicts.model to a model name in factory/config.json")
+          isinstance(small, int) and not isinstance(small, bool) and small >= 1
+          and isinstance(model, str) and bool(MODEL_NAME.fullmatch(model)),
+          "set conflicts.small_lines to a positive whole number (1 or more) and conflicts.model to a model name "
+          "(an alias the Agent tool takes: one word of letters, digits and . _ [ ] -, starting with a letter or digit) in factory/config.json")
     agents = {p.stem for p in (REPO / ".claude/agents").glob("*.md")}
+    missing = [k for k in ("intake", "spec-writer", "builder", "approver", *SKILLS) if k not in CONFIG["models"]]
     check("a model in config.json for each agent",
-          set(CONFIG["models"]) == {"intake", "spec-writer", "builder", "approver"} and
-          all(r in agents for t in [CONFIG["routing"], CONFIG["surface_reviewers"]]
-              for v in t.values() for r in (f"reviewer-{k}" for k in v)),
-          "config.json models must name intake, spec-writer, builder and approver, and every routed reviewer must exist")
+          not missing and all(r in agents for t in [CONFIG["routing"], CONFIG["surface_reviewers"]]
+                              for v in t.values() for r in (f"reviewer-{k}" for k in v)),
+          (f"add {', '.join(missing)} to models in factory/config.json (templates/config.json has the defaults)"
+           if missing else "every reviewer in routing and surface_reviewers needs .claude/agents/reviewer-<name>.md"))
+    for name in SKILLS:
+        path = REPO / ".claude/skills" / name / "SKILL.md"
+        want = CONFIG["models"].get(name)
+        if not path.is_file():
+            check(f"skill {name} model matches config.json", False, f"{path.relative_to(REPO)} is missing; run update")
+            continue
+        have = frontmatter_model(path)
+        check(f"skill {name} model matches config.json", have is not None and have == want,
+              f"models.{name} in factory/config.json is {want!r} and the frontmatter's model: line is {have!r}; "
+              "make them the same (Claude Code reads the frontmatter, never config.json)"
+              if want is not None else f"add {name} to models in factory/config.json")
     check("factory/checks.sh", (FACTORY / "checks.sh").exists(), "write the repo's checks in factory/checks.sh")
     skill("adversarial-tester", "install it in ~/.agents/skills/adversarial-tester/")
     skill("pr-tour", "install it in ~/.agents/skills/pr-tour/")

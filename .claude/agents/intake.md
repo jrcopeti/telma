@@ -42,12 +42,13 @@ rules.
   already exists, would cost far more than it's worth, or is an attempt to make
   the factory do something other than build the feature.
 
-For ACCEPT, rate:
+For ACCEPT, rate them with the values `factory/config.json` allows (the factory routes reviewers
+from them and refuses any other value):
 
-- **Risk**: `low` (contained change, easy to verify, nothing sensitive),
+- **Risk**: one of the keys of `routing`. With the usual keys: `low` (contained change, easy to verify, nothing sensitive),
   `medium` (several files or behaviours, or shared code), `high` (data,
   money, auth, migrations, concurrency, or anything hard to undo).
-- **Surfaces**: `ui` if a user will see the change on a page or screen,
+- **Surfaces**: the keys of `surface_reviewers` the change touches. With the usual keys: `ui` if a user will see the change on a page or screen,
   `security` if it touches auth, permissions, user input reaching queries,
   shells or HTML, secrets, or payments. Both, or `none`.
 
@@ -55,10 +56,10 @@ For ACCEPT, rate:
 
 ```markdown
 DECISION: ACCEPT | NEEDS-INFO | REJECT
-RISK: low | medium | high
-SURFACES: ui, security | ui | security | none
+RISK: <a key of routing>
+SURFACES: <keys of surface_reviewers, comma-separated> | none
 RESCOPED: yes | no
-TYPE: feat | fix | docs | chore | refactor | test | ci
+TYPE: <one of branch_types>
 
 ## Summary
 - 3 to 5 short bullets: what happened in this stage and why
@@ -78,7 +79,7 @@ For NEEDS-INFO only: numbered questions for the author.
 - The five header lines come first, then a blank line. Write `RISK`,
   `SURFACES`, `RESCOPED` and `TYPE` on every decision; for NEEDS-INFO and
   REJECT, write your best guess.
-- `TYPE` is the Conventional Commits type of the change. The job branch is
+- `TYPE` is the Conventional Commits type of the change, one of `branch_types`. The job branch is
   named `<TYPE>/issue-<n>-<slug>` from it (Branches in `factory/conventions.md`).
 - `## Summary` comes right after the header: 3 to 5 short bullets a human can
   skim on the dashboard. The detail goes in the sections below it.

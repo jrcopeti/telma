@@ -3,12 +3,18 @@
 The rules every agent follows: the planner, the factory agents and the owner's own
 sessions. Project-specific rules go in `factory/project.md`, not here.
 
+## Settings
+
+- `factory/config.json` is the one place for the factory's settings: models, labels, branch
+  types, the base branch, the path lists, limits and ports. Skills, agents and docs name a key
+  (`labels.queue`, `base_branch`) and read its value from that file; they never copy the value.
+- It is a protected path: only the owner edits it.
+
 ## Branches
 
 - Conventional Branch: `<type>/<slug>`.
 - Factory jobs use `<type>/issue-<n>-<slug>`.
-- The types are those in `branch_types` in `factory/config.json`: `feat`, `fix`, `docs`,
-  `chore`, `refactor`, `test`, `ci`.
+- The types are those in `branch_types` in `factory/config.json`.
 - A branch carries one type.
 
 ## Commits

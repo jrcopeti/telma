@@ -336,3 +336,11 @@
   for this `SOUL.md` deploy (`deploy.py --skip-eval`). The run was partial (k=2, 10 of 30 tasks), not a full one.
 - Still the owner's: the live `check-drift.py` run, which should show `SOUL.md` in sync. 3c stays built, not
   done, until it and the deploy are done.
+
+## 2026-12-09: step 3c done
+
+- #149 merged. The owner's live `check-drift.py` run was clean (18 of 18 in sync, `SOUL.md` at `e065a7a3be2c`, the
+  filled repo file equal to the live one), so there was nothing to copy and `deploy.py --skip-eval` was not needed.
+  The owner moved `deployed` to `3a4b02a` with `deploy.py --deployed`.
+- The eval waiver above still stands as the record: the run's `lint-1` failure was flaky, not from this change.
+

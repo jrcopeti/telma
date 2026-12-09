@@ -120,6 +120,8 @@ class Drift(unittest.TestCase):
         lines = text.split("docker_volumes:\n", 1)[1].splitlines()
         for line in lines:
             item = re.match(r"\s+-\s+[\"']?([^\"'\s]+)", line)
+            if not line.strip() or line.lstrip().startswith("#"):
+                continue
             if not item:
                 break
             host = item.group(1).split(":")[0]

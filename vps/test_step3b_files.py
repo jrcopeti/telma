@@ -1,5 +1,6 @@
 """Step 3b: the repo files carry the placeholders (found by an adversarial pass), and a forgotten TIMEZONE stops early.
 Step 3d: triage-gate.sh takes its hour from {{TIMEZONE}}, and a shell file refuses a TIMEZONE that isn't a zone name.
+Step 3c: SOUL.md takes the agent's name ({{AGENT_NAME:Telma}}) and the home ({{HOME}}).
 Run: python3 -m unittest vps/test_step3b_files.py"""
 import importlib.util
 import os
@@ -235,6 +236,41 @@ class MissingOrBad(unittest.TestCase):
         self.pv.write_text(self.pv.read_text() + "TIMEZONE=Europe/Berlin\n")
         s = self.f.run(TELMA_SOLO="1")
         self.assertEqual(s["vps/triage-gate.sh"], "in sync", self.f.out)
+
+
+class SoulPlaceholders(unittest.TestCase):
+    """Step 3c: the repo's SOUL.md, filled. The default name keeps the owner's values file as it is."""
+    SOUL = REPO / "vps/hermes/SOUL.md"
+    VALUES = {**OWNER, "OWNER_NAME": "Ana"}
+
+    def fill(self, **extra):
+        return drift_once().filled(self.SOUL.read_bytes(), "vps/hermes/SOUL.md", {**self.VALUES, **extra}).decode()
+
+    def test_the_default_name_is_used_without_agent_name_in_the_values(self):
+        text = self.fill()
+        self.assertTrue(text.startswith("# SOUL.md — Telma\n\nYou are Telma, the keeper of Ana's"), text[:80])
+        self.assertNotIn("{{", text)
+
+    def test_an_agent_name_in_the_values_overrides_the_default_everywhere(self):
+        text = self.fill(AGENT_NAME="Nova")
+        self.assertTrue(text.startswith("# SOUL.md — Nova\n\nYou are Nova, the keeper of Ana's"), text[:80])
+        self.assertNotIn("Telma", text)
+
+    def test_the_brain_path_follows_home(self):
+        self.assertIn("My second brain is at /home/agent/brain.", self.fill())
+        other = self.fill(HOME="/home/ana")
+        self.assertIn("My second brain is at /home/ana/brain.", other)
+        self.assertNotIn("/home/agent", other)
+
+    def test_no_literal_home_or_name_outside_a_placeholder(self):
+        raw = self.SOUL.read_text()
+        self.assertNotIn("/home/agent", raw)
+        self.assertNotIn("Telma", re.sub(r"\{\{AGENT_NAME:Telma\}\}", "", raw))
+
+    def test_a_missing_owner_name_still_stops(self):
+        values = {k: v for k, v in self.VALUES.items() if k != "OWNER_NAME"}
+        with self.assertRaises(drift_once().Stop):
+            drift_once().filled(self.SOUL.read_bytes(), "vps/hermes/SOUL.md", values)
 
 
 if __name__ == "__main__":

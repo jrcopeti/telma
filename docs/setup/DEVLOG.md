@@ -318,3 +318,16 @@
   `.github/*` is in `protected_paths` in `factory/config.json`, so its agents may not edit the workflow,
   and the guards can only go once the step exists. The job's reviewers and approver did not see this last
   commit; `factory/checks.sh` passed on it and so did every CI check.
+
+## 2026-12-09: step 3c, `SOUL.md`'s name and home (#131)
+
+- `vps/hermes/SOUL.md` has `{{AGENT_NAME:Telma}}` in its title and first line and `{{HOME}}` in its closing
+  line (the brain path). The default name means the owner's values file needs no `AGENT_NAME`; a user's sets
+  one. The file was already `redacted` in the manifest, so no tool changed.
+- Tests in `vps/test_step3b_files.py`: the default name used, `AGENT_NAME` overriding it everywhere, the brain
+  path following `HOME`, no literal `/home/agent` or `Telma` outside a placeholder, and a missing `OWNER_NAME`
+  still stopping.
+- Built without the factory (no `factory` label on the issue, owner's call). The gate passed locally.
+- Still the owner's: the eval for this `SOUL.md` change (or `deploy.py --skip-eval`), and the live
+  `check-drift.py` run, which should show `SOUL.md` in sync. 3c stays built, not done, until then.
+

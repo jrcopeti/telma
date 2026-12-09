@@ -318,3 +318,21 @@
   `.github/*` is in `protected_paths` in `factory/config.json`, so its agents may not edit the workflow,
   and the guards can only go once the step exists. The job's reviewers and approver did not see this last
   commit; `factory/checks.sh` passed on it and so did every CI check.
+
+## 2026-12-09: step 3c, `SOUL.md`'s name and home (#131)
+
+- `vps/hermes/SOUL.md` has `{{AGENT_NAME:Telma}}` in its title and first line and `{{HOME}}` in its closing
+  line (the brain path). The default name means the owner's values file needs no `AGENT_NAME`; a user's sets
+  one. The file was already `redacted` in the manifest, so no tool changed.
+- Tests in `vps/test_step3b_files.py`: the default name used, `AGENT_NAME` overriding it everywhere, the brain
+  path following `HOME`, no literal `/home/agent` or `Telma` outside a placeholder, and a missing `OWNER_NAME`
+  still stopping.
+- Built without the factory (no `factory` label on the issue, owner's call). The gate passed locally.
+- Eval, with the owner's yes (`--repo-soul`, 10 tasks at k=2, `2026-12-09T1805-6e54777`, $0.10): 19 of 20
+  trials pass. `lint-1` trial 1 failed (no contradiction banners); trial 2 passed. The run's `SOUL.md` hash equals
+  the live file's (`e065a7a3be2c`), so the model saw the same prompt as today. `lint-1` is flaky on that same
+  prompt (5 of 5 in the last full run, then 3 of 10 and 6 of 10 on 24 Nov).
+- **Waiver, the owner's call (2026-12-09):** the `lint-1` failure is not from this change, so the eval is waived
+  for this `SOUL.md` deploy (`deploy.py --skip-eval`). The run was partial (k=2, 10 of 30 tasks), not a full one.
+- Still the owner's: the live `check-drift.py` run, which should show `SOUL.md` in sync. 3c stays built, not
+  done, until it and the deploy are done.

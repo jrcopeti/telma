@@ -1,0 +1,22 @@
+vps/sync-brain.py                            in sync        agent:agent   755  82595409c21a
+vps/brain-files.py                           in sync        agent:agent   644  9a6eed8661e3
+vps/memory-diff.sh                           in sync        agent:agent   755  7610f325a570
+vps/triage-gate.sh                           in sync        agent:agent   755  470fa3c760ed
+vps/tripwire-health.sh                       in sync        agent:agent   755  fcd2fc5ec1f0
+vps/guard-network.sh                         in sync        agent:agent   755  a24a003486cf
+vps/exfil-tripwire.py                        in sync        agent:agent   755  527e55adff50
+vps/cron-alert.py                            in sync        agent:agent   755  e092f9a3c01f
+vps/hermes/SOUL.md                           in sync        agent:agent   644  e065a7a3be2c
+vps/hermes/config.overrides.yaml             in sync        agent:agent   600  179faf374a03
+vps/hermes/jobs.overrides.yaml               in sync        agent:agent   600  -             0 other job(s), not checked
+vps/sandbox/Dockerfile                       in sync        agent:agent   644  e514649ad3a7
+vps/brain-skills/ask-brain/SKILL.md          in sync        agent:agent   644  ceae5f2f2b4c
+vps/brain-skills/capture/SKILL.md            in sync        agent:agent   644  16b7909d82bd
+vps/brain-skills/capture/scripts/new_item.py in sync        agent:agent   775  0f8b718129c3
+vps/brain-skills/lint/SKILL.md               in sync        agent:agent   644  2899773165b5
+vps/brain-skills/lint/scripts/lint.py        in sync        agent:agent   755  7f3adb27e5b6
+vps/brain-skills/triage/SKILL.md             in sync        agent:agent   644  f0d444bc5901
+hermes ok
+hooks ok
+summary: 18 of 18 in sync, hermes ok, hooks ok, deployed d2d61c3
+exit 0

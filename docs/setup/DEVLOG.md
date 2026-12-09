@@ -7,6 +7,7 @@
 | `docs/setup-plan` | 1 | merged |
 | `feat/setup-2-host-user-env` | 2 | merged (#122) |
 | `feat/setup-2b-deploy-tags` | 2b | code and tests done; PR open |
+| `feat/issue-133-3e-the-eval-s` | 3e | code and tests done; PR open |
 | `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | merged (#121) |
 
 ## 2026-11-27: design
@@ -290,3 +291,30 @@
   exit 2 before the host, and the refused and accepted values.
 - Still the owner's: the live `check-drift.py` run with `TIMEZONE=Europe/Berlin` and the deploy of
   `triage-gate.sh`. 3d stays built, not done, until then.
+
+## 2026-12-07: step 3e, the eval's model
+
+- `eval_profile.MODEL` is gone. `eval_model()` reads `model.default` of `vps/hermes/config.overrides.yaml`
+  at HEAD, filled by check-drift's `filled_yaml` and `private_values` (a `MODEL` in the values wins, else the
+  placeholder's default), once per run. `setup_stamp()` stamps it and `trial.verdict()` discards any trial
+  answered by another model, so a user's own `MODEL` keeps their trials. The check-drift loading is one
+  helper shared with `repo_soul()`.
+- A model that can't be worked out (no values file, a placeholder with no value, no `model.default`) ends
+  in `sys.exit` with the message. `run.py` calls `eval_model()` right after `repo_soul()`, before any host call.
+- Tests: the default, a set `MODEL`, a discarded trial for both, the default equal to the model the last full
+  run stamped, a `Stop` and a config without a model, and the run stopping before any host call.
+  No eval was run; the fallback providers are still cleared by the profile.
+- CI, after the owner's feedback on the PR: `eval-grader` failed because the stamp tests called
+  `eval_model()`, which needs `info/private-values`; the gate passed locally only because the owner's
+  machine has that file. The tests now patch `eval_model`. The merge of `origin/main` conflicted in
+  `docs/setup/PLAN.md` in a way the base-sync script can't resolve (a bullet that isn't a Steps-table row),
+  so the builder merged by hand.
+- The adversarial review then found that `eval-grader` installs no PyYAML, which `ModelTest` and
+  `VerdictTest` need (check-drift parses the config). The builder skipped those tests when `yaml` was
+  missing, so a runner without it would run fewer tests and still pass. That was the wrong fix: the tests
+  must not skip.
+- Fixed outside the factory, by the owner's request: `eval-grader` now installs `python3-yaml` (the same
+  step `drift-check` has) and the `skipUnless` guards are gone. The factory couldn't make this change:
+  `.github/*` is in `protected_paths` in `factory/config.json`, so its agents may not edit the workflow,
+  and the guards can only go once the step exists. The job's reviewers and approver did not see this last
+  commit; `factory/checks.sh` passed on it and so did every CI check.

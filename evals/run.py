@@ -31,7 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from brain_copy import NOTES_REF, check_tasks, eval_leaks, item_path, pin_brain, strip_eval_notes, unhash  # noqa: E402
-from eval_profile import drift_report, repo_soul, setup_stamp, soul_copy_problem, sync_profile  # noqa: E402
+from eval_profile import drift_report, eval_model, repo_soul, setup_stamp, soul_copy_problem, sync_profile  # noqa: E402
 from report import write as write_report  # noqa: E402
 from trial import trial  # noqa: E402
 from vps import PROFILE, WORK, drift as check_drift, remove_container, stop_gateway, vps  # noqa: E402
@@ -100,6 +100,7 @@ def main(argv=None):
     if not a.check:
         check_clean()
     soul = repo_soul() if a.repo_soul else (None, None)  # also on --check: fails before any VPS cost
+    eval_model()  # likewise: a model that can't be worked out stops the run before any paid trial
     tmp, started = Path(tempfile.mkdtemp()), False
     try:
         brain_commit = pin_brain(tmp / "pinned", a.brain_ref)

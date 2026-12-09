@@ -1,6 +1,7 @@
 """The `eval` Hermes profile: her setup copied in before a run, the stamp of what a run tested, and the drift check's note.
 Not `profile.py`: that would shadow the standard library's module of the same name."""
 import base64
+import functools
 import hashlib
 import importlib.util
 import subprocess
@@ -10,9 +11,35 @@ from pathlib import Path
 from vps import EVAL, HERS, HOME, PROFILE, SEED, WORK, py, stop_gateway, vps
 
 REPO = Path(__file__).resolve().parent.parent
-MODEL = "deepseek/deepseek-v4.1-flash"
 BUDGET = 300  # the profile's own budget per turn
 SOUL = "vps/hermes/SOUL.md"
+CONFIG = "vps/hermes/config.overrides.yaml"
+
+
+@functools.cache
+def drift_module():
+    """vps/check-drift.py, loaded once: its fill and values code is the only placeholder parser."""
+    sys.dont_write_bytecode = True  # importing check-drift.py must not leave a __pycache__ in vps/
+    spec = importlib.util.spec_from_file_location("check_drift", REPO / "vps/check-drift.py")
+    drift = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(drift)
+    return drift
+
+
+@functools.cache
+def eval_model():
+    """The model the eval tests: `model.default` of this repo's config.overrides.yaml at HEAD (what
+    deploy.py reads), filled from the private values, so a `MODEL` there wins over the placeholder's
+    default. Computed once per run; stops the run with a plain message when it can't be worked out."""
+    drift = drift_module()
+    try:
+        config = drift.filled_yaml(drift.git("show", f"HEAD:{CONFIG}").stdout, CONFIG, drift.private_values())
+    except drift.Stop as e:
+        sys.exit(str(e))
+    model = config.get("model", {}).get("default") if isinstance(config, dict) and isinstance(config.get("model"), dict) else None
+    if not isinstance(model, str) or not model:
+        sys.exit(f"{CONFIG} has no model.default to test")
+    return model
 
 
 def repo_soul():
@@ -20,10 +47,7 @@ def repo_soul():
     (it reads HEAD too), and its hash as stamped. Stops if the working tree's copy differs."""
     if subprocess.run(["git", "status", "--porcelain", "--", SOUL], cwd=REPO, capture_output=True, text=True).stdout.strip():
         sys.exit(f"{SOUL} has uncommitted changes: commit them first, so the run tests the file deploy.py reads")
-    sys.dont_write_bytecode = True  # importing check-drift.py must not leave a __pycache__ in vps/
-    spec = importlib.util.spec_from_file_location("check_drift", REPO / "vps/check-drift.py")
-    drift = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(drift)
+    drift = drift_module()
     try:
         data = drift.filled(drift.git("show", f"HEAD:{SOUL}").stdout, SOUL, drift.private_values())
     except (drift.Stop, UnicodeDecodeError) as e:
@@ -58,7 +82,7 @@ def setup_stamp(brain_commit, soul_sha=None):
     out = vps(f"hermes --version | head -1; echo soul=$(sha256sum {HERS}/SOUL.md 2>/dev/null | cut -c1-12); "
               f"echo eval=$(sha256sum {PROFILE}/SOUL.md 2>/dev/null | cut -c1-12)").stdout.split("\n")
     named = {l.partition("=")[0]: l.partition("=")[2] for l in out[1:] if "=" in l}
-    return {"telma_commit": telma, "brain_commit": brain_commit, "hermes": out[0], "model": MODEL,
+    return {"telma_commit": telma, "brain_commit": brain_commit, "hermes": out[0], "model": eval_model(),
             "soul_sha": named.get("soul", ""), "eval_soul_sha": named.get("eval", ""),
             "soul_source": "host" if soul_sha is None else "repo", **({} if soul_sha is None else {"repo_soul_sha": soul_sha})}
 

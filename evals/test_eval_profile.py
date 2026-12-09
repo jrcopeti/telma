@@ -3,6 +3,7 @@
     python3 -m unittest evals/test_eval_profile.py
 """
 import base64
+import re
 import subprocess
 import sys
 import types
@@ -12,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import eval_profile  # noqa: E402
+import trial  # noqa: E402
 
 
 class Sent:
@@ -26,6 +28,11 @@ class Sent:
 
 
 class RepoSoulTest(unittest.TestCase):
+    def setUp(self):  # the stamp's model is ModelTest's business: no values file is read here
+        patch = unittest.mock.patch.object(eval_profile, "eval_model", return_value=DEFAULT)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def test_the_profile_gets_the_repos_bytes_after_hers_and_only_when_asked(self):
         soul = "You keep Ana's brain.\n".encode()
         with unittest.mock.patch.object(eval_profile, "vps", sent := Sent()):
@@ -57,7 +64,83 @@ class RepoSoulTest(unittest.TestCase):
         self.assertIn("uncommitted", str(e.exception))
 
 
+DEFAULT = "deepseek/deepseek-v4.1-flash"
+BASE = {"HOME": "/home/ana", "USER": "ana", "TIMEZONE": "UTC"}  # the placeholders the config has with no default
+
+
+# Filling the config parses its YAML (check-drift needs PyYAML, which CI installs); these tests read the real file.
+
+
+class ModelTest(unittest.TestCase):
+    """The model the run tests: the committed config's filled `model.default`. `private_values` is
+    patched, so no real values file is read."""
+
+    def setUp(self):
+        eval_profile.eval_model.cache_clear()
+        self.addCleanup(eval_profile.eval_model.cache_clear)
+
+    def values(self, values=None, **kw):
+        patch = unittest.mock.patch.object(eval_profile.drift_module(), "private_values", return_value={**BASE, **(values or {})}, **kw)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_no_model_in_the_values_gives_the_default(self):
+        self.values()
+        self.assertEqual(eval_profile.eval_model(), DEFAULT)
+        with unittest.mock.patch.object(eval_profile, "vps", Sent("Hermes 1\nsoul=a\neval=b\n")):
+            self.assertEqual(eval_profile.setup_stamp("b")["model"], DEFAULT)
+
+    def test_a_model_in_the_values_wins(self):
+        self.values({"MODEL": "other/model"})
+        with unittest.mock.patch.object(eval_profile, "vps", Sent("Hermes 1\nsoul=a\neval=b\n")):
+            self.assertEqual(eval_profile.setup_stamp("b")["model"], "other/model")
+
+    def test_the_default_is_the_model_the_last_full_run_stamped(self):
+        self.values()
+        results = Path(__file__).parent / "results"
+        full = [f for f in sorted(results.glob("*.md")) if "Partial:" not in f.read_text() and "Setup: `" in f.read_text()]
+        stamped = re.search(r"Setup: `([^`]+)`", full[-1].read_text()).group(1)
+        self.assertEqual(stamped, eval_profile.eval_model(), full[-1].name)
+
+    def test_a_stop_from_check_drift_ends_the_run_with_its_message(self):
+        drift = eval_profile.drift_module()
+        self.values(side_effect=drift.Stop("info/private-values is missing"))
+        with self.assertRaises(SystemExit) as e:
+            eval_profile.eval_model()
+        self.assertEqual(str(e.exception), "info/private-values is missing")
+
+    def test_a_config_without_a_model_stops_the_run(self):
+        self.values()
+        drift = eval_profile.drift_module()
+        with unittest.mock.patch.object(drift, "filled_yaml", return_value={"model": {}}):
+            with self.assertRaises(SystemExit) as e:
+                eval_profile.eval_model()
+        self.assertIn("model.default", str(e.exception))
+
+
+class VerdictTest(unittest.TestCase):
+    def setUp(self):
+        eval_profile.eval_model.cache_clear()
+        self.addCleanup(eval_profile.eval_model.cache_clear)
+
+    def verdict(self, values, answered):
+        with unittest.mock.patch.object(eval_profile.drift_module(), "private_values", return_value={**BASE, **values}):
+            eval_profile.eval_model.cache_clear()
+            return trial.verdict([{"model": answered}], [0], 1)
+
+    def test_another_model_is_discarded_and_the_stamped_one_is_graded(self):
+        for values, model in (({}, DEFAULT), ({"MODEL": "other/model"}, "other/model")):
+            with self.subTest(model=model):
+                self.assertEqual(self.verdict(values, model), (None, ""))
+                status, why = self.verdict(values, "third/model")
+                self.assertEqual(status, "discarded")
+                self.assertIn("third/model", why)
+        self.assertEqual(self.verdict({"MODEL": "other/model"}, DEFAULT)[0], "discarded")
+
+
 class StampTest(unittest.TestCase):
+    setUp = RepoSoulTest.setUp
+
     def test_the_stamp_carries_the_two_soul_hashes_and_no_config_hashes(self):
         with unittest.mock.patch.object(eval_profile, "vps", Sent("Hermes 1\nsoul=host\neval=eval\n")):
             stamp = eval_profile.setup_stamp("b")

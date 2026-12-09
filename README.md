@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/screenshots/telma-avatar.jpg" width="120" alt="Telma"></p>
+<p align="center"><img src="docs/assets/telma-avatar.png" width="120" alt="Telma"></p>
 
 <h1 align="center">Telma</h1>
 

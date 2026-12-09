@@ -31,6 +31,7 @@ class Fake:
         (self.repo / "vps").mkdir()
         shutil.copy(SCRIPT, self.repo / "vps/check-drift.py")
         self.write_repo({
+            "vps/hermes/VERSION": (SCRIPT.parent / "hermes/VERSION").read_text(),
             "vps/a.sh": "echo a\n",
             "vps/SOUL.md": "You keep {{OWNER_NAME}}'s brain.\n",
             "vps/config.overrides.yaml": "model:\n  default: m1\nterminal:\n  backend: docker\n  cwd: /w\n"
@@ -71,6 +72,7 @@ class Fake:
         for d in installs:
             self.git("clone", "-q", str(origin), str(self.host / d), cwd=tmp)
         self.bin.mkdir()
+        self.version_line, self.version_code = self.version_from_repo(), 0
         self.doctor("All shell hooks look healthy.")
 
     def git(self, *args, cwd=None):
@@ -91,9 +93,24 @@ class Fake:
     def write_jobs(self):
         self.write_host("/h/jobs.json", json.dumps({"jobs": self.jobs}), 0o600)
 
+    def version_from_repo(self):
+        pins = dict(l.split("=") for l in (self.repo / "vps/hermes/VERSION").read_text().split())
+        return f"Hermes Agent {pins['release']} (2026.9.24) · stable · local {pins['commit']}"
+
     def doctor(self, last_line):
+        self.last_line = last_line
+        self.write_hermes()
+
+    def hermes_version(self, first_line, code=0):
+        """What `hermes --version` prints (its first line, then an update note) and the code it exits with."""
+        self.version_line, self.version_code = first_line, code
+        self.write_hermes()
+
+    def write_hermes(self):
         hermes = self.bin / "hermes"
-        hermes.write_text(f"#!/bin/sh\necho 'Checking 3 configured shell hook(s)...'\necho\necho '{last_line}'\n")
+        hermes.write_text(f"#!/bin/sh\nif [ \"$1\" = --version ]; then\n  printf '%s\\n' '{self.version_line}'\n"
+                          f"  echo 'Update available: v9.9.9'\n  exit {self.version_code}\nfi\n"
+                          f"echo 'Checking 3 configured shell hook(s)...'\necho\necho '{self.last_line}'\n")
         hermes.chmod(0o755)
 
     def commit(self):
@@ -128,7 +145,8 @@ class CheckDrift(unittest.TestCase):
             self.assertStatus(s, path, "in sync")
         self.assertTrue(s["hermes"].startswith("ok"), self.f.out)
         self.assertEqual(s["hooks"], "ok")
-        self.assertIn("summary: 5 of 5 in sync, hermes ok, hooks ok, deployed none", self.f.out)
+        self.assertIn("version" + " " * 37 + " ok v0.23.2 ae2a81ccc00e\n", self.f.out)
+        self.assertIn("summary: 5 of 5 in sync, hermes ok, hooks ok, version ok, deployed none", self.f.out)
         self.assertEqual(self.f.code, 0, self.f.out)
 
     def test_without_the_tag_a_difference_has_no_direction(self):
@@ -275,6 +293,58 @@ class CheckDrift(unittest.TestCase):
         self.f.run()
         self.assertIn("2 issue(s) found", self.f.out)
         self.assertEqual(self.f.code, 1)
+
+    def version_drift(self, first_line, code=0, expect="unreadable"):
+        self.f.hermes_version(first_line, code)
+        self.f.run()
+        line = next(l for l in self.f.out.splitlines() if l.startswith("version"))
+        self.assertTrue(line[45:].startswith(expect), self.f.out)
+        self.assertIn("version not ok", self.f.out)
+        self.assertEqual(self.f.code, 1, self.f.out)
+        return line
+
+    def test_another_release_is_drift(self):
+        line = self.version_drift("Hermes Agent v0.24.0 (2026.10.1) · stable · local ae2a81ccc00e", expect="differs:")
+        self.assertIn("pinned v0.23.2 ae2a81ccc00e, found v0.24.0 ae2a81ccc00e", line)
+
+    def test_another_commit_is_drift(self):
+        line = self.version_drift("Hermes Agent v0.23.2 (2026.9.24) · stable · local 0123456789ab", expect="differs:")
+        self.assertIn("pinned v0.23.2 ae2a81ccc00e, found v0.23.2 0123456789ab", line)
+
+    def test_an_unreadable_version_line_is_drift(self):
+        line = self.version_drift("garbage $(touch /tmp/x) secret-value")
+        self.assertNotIn("secret-value", self.f.out)
+        self.assertIn("pinned v0.23.2 ae2a81ccc00e", line)
+
+    def test_a_version_line_with_no_commit_is_drift(self):
+        self.version_drift("Hermes Agent v0.23.2 (2026.9.24) · stable")
+
+    def test_an_empty_version_line_is_drift(self):
+        self.version_drift("")
+
+    def test_a_failing_version_command_is_drift(self):
+        self.version_drift(self.f.version_line, code=3)
+
+    def stops_on_version_file(self, text):
+        if text is None:
+            (self.f.repo / "vps/hermes/VERSION").unlink()
+        else:
+            (self.f.repo / "vps/hermes/VERSION").write_text(text)
+        shutil.rmtree(self.f.host, ignore_errors=True)  # reaching the host would fail differently
+        self.f.run()
+        self.assertEqual(self.f.code, 2, self.f.out)
+        self.assertIn("vps/hermes/VERSION", self.f.out)
+        self.assertNotIn("version ", self.f.out.replace("vps/hermes/VERSION", ""))
+
+    def test_a_missing_version_file_stops(self):
+        self.stops_on_version_file(None)
+
+    def test_a_malformed_version_file_stops(self):
+        for text in ("release=v0.23.2\ncommit=AE2A81CCC00E\n", "release=0.23.2\ncommit=ae2a81ccc00e\n",
+                     "release=v0.23.2\ncommit=abc\n", "release=v0.23.2\n", "", "release=v0.23.2\ncommit=ae2a81ccc00e\nx=1\n",
+                     "release=v0.23.2\nrelease=v0.23.2\ncommit=ae2a81ccc00e\n", "v0.23.2 ae2a81ccc00e\n"):
+            with self.subTest(text=text):
+                self.stops_on_version_file(text)
 
 
 class OtherHost(unittest.TestCase):

@@ -1,13 +1,14 @@
 ---
 name: planning-epic
-description: "Plan an epic, then file its steps as factory issues. Use when the owner says plan an epic, plan this feature, let's plan, new epic, grill me on this epic, or write the plan and the issues, and when an epic's steps change. Grills the owner with docs, writes docs/<topic>/PLAN.md and DEVLOG.md in the layout of `factory/conventions.md`, runs /code-review, fixes, opens the plan PR, loops on the owner's review, and after the owner merges, files one GitHub issue per step labeled factory. Never merges and never starts the factory: the owner does both."
+description: "Plan an epic, then file its steps as factory issues. Use when the owner says plan an epic, plan this feature, let's plan, new epic, grill me on this epic, or write the plan and the issues, and when an epic's steps change. Grills the owner with docs, writes docs/<topic>/PLAN.md and DEVLOG.md in the layout of `factory/conventions.md`, runs /code-review, fixes, opens the plan PR, loops on the owner's review, and after the owner merges, files one GitHub issue per step with the queue label. Never merges and never starts the factory: the owner does both."
 model: opus
 ---
 
 # Planning an epic
 
-The owner is in the loop at every step marked **Ask**. Run on Opus unless the
-owner names another model. The factory starts only when the owner says
+The owner is in the loop at every step marked **Ask**. It runs on
+`models.planning-epic` in `factory/config.json`, which Claude Code takes from this file's
+frontmatter; `preflight` checks the two match. The factory starts only when the owner says
 `/factory run`.
 
 ## Steps
@@ -21,8 +22,9 @@ owner names another model. The factory starts only when the owner says
    **Ask** the owner to confirm the shared understanding. Done when the owner
    says yes and the glossary and ADRs from the grill are written.
 
-2. **Write PLAN.md and DEVLOG.md.** Branch off a fresh main:
-   `git checkout main && git pull && git checkout -b docs/<topic>-plan`. Follow the
+2. **Write PLAN.md and DEVLOG.md.** Branch off a fresh base branch (`<base>` is `base_branch`
+   in `factory/config.json`):
+   `git checkout <base> && git pull && git checkout -b docs/<topic>-plan`. Follow the
    Plan and devlog section of `factory/conventions.md`. Write the Steps table in exactly this
    shape, one row per step, each step small enough for one PR:
 
@@ -45,7 +47,7 @@ owner names another model. The factory starts only when the owner says
 
 5. **Commit and open the PR.** Commit with a one-line Conventional Commits
    message (`docs(<topic>): plan the epic`; the Commits section of `factory/conventions.md`), push, and
-   `gh pr create --base main --title "docs: <topic> plan"`. Done when the PR URL
+   `gh pr create --base <base> --title "docs: <topic> plan"`. Done when the PR URL
    is in the conversation.
 
 6. **Ask** the owner to review the PR: approve, or propose fixes. Stop and wait.
@@ -55,7 +57,7 @@ owner names another model. The factory starts only when the owner says
    to the same PR. On approval: the owner merges. Never merge yourself. Done
    when `gh pr view <n> --json state --jq .state` prints `MERGED`.
 
-8. **File the issues.** `git checkout main && git pull`, then dry-run:
+8. **File the issues.** `git checkout <base> && git pull`, then dry-run:
 
    ```bash
    .claude/skills/planning-epic/scripts/sync-issues.py docs/<topic>/PLAN.md --no-factory <steps only the owner can do>

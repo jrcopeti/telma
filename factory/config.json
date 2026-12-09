@@ -19,7 +19,9 @@
     "intake": "opus",
     "spec-writer": "sonnet",
     "builder": "sonnet",
-    "approver": "opus"
+    "approver": "opus",
+    "planning-epic": "opus",
+    "add-step": "opus"
   },
   "pr_tour": {
     "when_files_over": 5,
@@ -107,5 +109,6 @@
       "cache_write_1h": 0.2,
       "cache_read": 0.01
     }
-  }
+  },
+  "prices_checked": "2026-12-05"
 }

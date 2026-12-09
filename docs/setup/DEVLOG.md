@@ -328,5 +328,11 @@
   path following `HOME`, no literal `/home/agent` or `Telma` outside a placeholder, and a missing `OWNER_NAME`
   still stopping.
 - Built without the factory (no `factory` label on the issue, owner's call). The gate passed locally.
-- Still the owner's: the eval for this `SOUL.md` change (or `deploy.py --skip-eval`), and the live
-  `check-drift.py` run, which should show `SOUL.md` in sync. 3c stays built, not done, until then.
+- Eval, with the owner's yes (`--repo-soul`, 10 tasks at k=2, `2026-12-09T1805-6e54777`, $0.10): 19 of 20
+  trials pass. `lint-1` trial 1 failed (no contradiction banners); trial 2 passed. The run's `SOUL.md` hash equals
+  the live file's (`e065a7a3be2c`), so the model saw the same prompt as today. `lint-1` is flaky on that same
+  prompt (5 of 5 in the last full run, then 3 of 10 and 6 of 10 on 24 Nov).
+- **Waiver, the owner's call (2026-12-09):** the `lint-1` failure is not from this change, so the eval is waived
+  for this `SOUL.md` deploy (`deploy.py --skip-eval`). The run was partial (k=2, 10 of 30 tasks), not a full one.
+- Still the owner's: the live `check-drift.py` run, which should show `SOUL.md` in sync. 3c stays built, not
+  done, until it and the deploy are done.

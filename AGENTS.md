@@ -28,6 +28,11 @@ trust boundary as the agents.
   The running source on the VPS wins when they differ.
 - **Hook setup, once per clone:** `git config core.hooksPath .githooks`. The pre-commit hook runs
   gitleaks on staged changes; CI runs it on the full history.
+- **Host scripts need the 3.12 venv:** `vps/deploy.py`, `vps/check-drift.py` and `evals/run.py` import
+  PyYAML, and production runs Python 3.12, so put `~/.venvs/telma-checks/bin` first on `PATH`
+  (`factory/checks.sh` does it for the gate; it says how to recreate the venv). Without it they fail
+  with `No module named 'yaml'`. Optional: direnv with `PATH_add "$HOME/.venvs/telma-checks/bin"` in a
+  local `.envrc` (add it to `.git/info/exclude`; it names a path on your machine) does it for you in the repo.
 - **No secrets or personal data:** no keys, webhook URLs, inbox address, Discord IDs, IP addresses,
   private repo names.
 - **Brain inbox:** recent Telma decisions not yet triaged are in `~/brain/inbox/`.

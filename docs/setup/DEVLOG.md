@@ -345,6 +345,17 @@
   The owner moved `deployed` to `3a4b02a` with `deploy.py --deployed`.
 - The eval waiver above still stands as the record: the run's `lint-1` failure was flaky, not from this change.
 
+
+## 2026-12-09: step 6 built
+
+- `vps/kill-switch.md` now reads for a host with Telma alone under any user. It sets `U` (`agent` by default,
+  or `TELMA_USER`) and `H` (from `getent passwd`) once, before step 1, and every command and path uses them.
+  ticket-bay-bot is an aside for a host that also runs it; "the VPS" became "the host".
+- The sudo tilde risk is handled: no `~` is left in the file, so no admin or root shell expands one. Every
+  step is kept as it was.
+- `vps/README.md` says `~` is the agent user's home (`/home/agent` by default, or `TELMA_USER`'s) and
+  names `agent` as the default; `vps/brain-skills/README.md` says `~/brain/skills`.
+- Docs only; nothing was run on a host.
 ## 2026-12-09: step 5, `setup/check-brain.py`
 
 - Built `setup/check-brain.py`: read-only, stdlib only. It takes a brain path and names every missing or

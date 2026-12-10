@@ -1,7 +1,7 @@
 # Telma's brain skills
 
 The four skills Telma runs on the brain, copied from the brain repo's `skills/` folder, which she
-reads at `/home/agent/brain/skills` (read-only in her sandbox).
+reads at `~/brain/skills` in the agent user's home (read-only in her sandbox).
 
 | Skill | What it does | Used by |
 |---|---|---|

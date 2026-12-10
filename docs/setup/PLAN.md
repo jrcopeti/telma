@@ -150,7 +150,7 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 | 3e | **The eval's model:** `evals/eval_profile.py` reads the model from the filled `config.overrides.yaml` (the `MODEL` placeholder and its default) instead of naming it, so `trial.py` keeps a user's trials answered by the user's own chain. No eval is run. | Tests cover the stamp's model with no `MODEL` in the values file (the default) and with one set, and a trial answered by another model still discarded; the default equals the `deepseek/deepseek-v4.1-flash` the last full run stamped. | done 2026-12-07 |
 | 4 | Pin Hermes: add `vps/hermes/VERSION`, holding the release and commit that `hermes --version` prints on its first line (today `v0.23.2` and `ae2a81ccc00e`); `check-drift.py` reads that line on the host and compares both; a first line it can't read is drift, not a pass. | The check reports the version line; a fake host with another version shows drift. | todo |
 | 5 | Write `setup/check-brain.py`, its tests and its CI job. | It passes on a copy of `brain-template` and names each missing path on a broken copy. | todo |
-| 6 | Generalise `vps/kill-switch.md` (any host is the default, ticket-bay-bot one aside), and write `~` for the agent user's home in `vps/README.md` and `brain-skills/README.md`. | Each reads correctly for a host with Telma alone under another user. | todo |
+| 6 | Generalise `vps/kill-switch.md` (any host is the default, ticket-bay-bot one aside), and write `~` for the agent user's home in `vps/README.md` and `brain-skills/README.md`. | Each reads correctly for a host with Telma alone under another user. | done 2026-12-09 (#154) |
 | 7 | Write `setup/verify.py`: plain words over `check-drift.py` and `check-brain.py`, raw output behind a flag. | Tests cover all good, drift, a missing brain path and an unreachable host, each with the line a user sees and what to do. | todo |
 | 8a | **Releases:** `deploy.py` accepts HEAD at a release tag on `origin/main` as well as `main` as pushed. Write how the owner cuts a release (an annotated tag `release/<date>-<n>`, only on a commit that is `deployed`, its message saying in plain words what changed, what the user will notice and whether the eval ran) in `docs/deploy/PLAN.md`. | Tests cover HEAD at a release tag on `origin/main` (accepted), a release tag off `origin/main` (refused) and `main` as pushed (still accepted). | todo |
 | 8b | **`deploy.py --update`, the files:** fetch the `release/*` tags, find the newest release that descends from the deployed commit, print its notes, ask one yes, check it out and copy its files. For plain clones only. | Tests cover an update across two releases, a deployed commit that is not a release, a newer release that isn't after the deployed commit (not offered), a release tag off `origin/main` (refused) and nothing to update. | todo |
@@ -188,7 +188,6 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 
 ## Open
 
-- **Files outside 3b that still hard-code the owner's setup:** `vps/kill-switch.md` has `/home/agent` paths (step 6).
 - **The Lima and VPS branches of Step 1 aren't re-run** by the acceptance run; they rest on the
   owner's earlier runs.
 - **The acceptance run is by an agent, not a non-developer.** Whether the guide reads well for its

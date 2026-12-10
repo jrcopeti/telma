@@ -127,10 +127,18 @@ to the host, then runs the check again. Both run from the owner's machine. Neith
 Telma never runs them: she must not check her own controls. The design and the reasons are in
 `docs/deploy/PLAN.md`; the history is in `docs/deploy/DEVLOG.md`.
 
-Run `python3 vps/check-drift.py`. It prints one line per file in the manifest, then two lines about
-the host itself: whether both Hermes installs are on the same commit, and whether
-`hermes hooks doctor` is happy. The last line is a summary such as
-`17 of 17 in sync, hermes ok, hooks ok, deployed 8188d34`.
+Run `python3 vps/check-drift.py`. It prints one line per file in the manifest, then three lines about
+the host itself: whether both Hermes installs are on the same commit, whether
+`hermes hooks doctor` is happy, and whether the Hermes version is the pinned one (the `version` line).
+The last line is a summary such as
+`17 of 17 in sync, hermes ok, hooks ok, version ok, deployed 8188d34`.
+
+[`hermes/VERSION`](hermes/VERSION) pins Hermes: two lines, `release=v0.23.2` and `commit=ae2a81ccc00e`,
+the release and commit that `hermes --version` prints on its first line. `check-drift.py` reads
+that line on the host and compares both. A different release or commit, or a first line it can't read,
+is drift (exit 1). A missing or malformed `VERSION` stops the check (exit 2). `VERSION` is not deployed
+and has no row in the manifest. A bump is by hand: update all three installs (the lockstep rule above),
+then this file.
 
 | Status | Meaning |
 |---|---|

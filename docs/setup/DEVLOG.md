@@ -356,6 +356,15 @@
 - `vps/README.md` says `~` is the agent user's home (`/home/agent` by default, or `TELMA_USER`'s) and
   names `agent` as the default; `vps/brain-skills/README.md` says `~/brain/skills`.
 - Docs only; nothing was run on a host.
+
+## 2026-12-09: step 4, Hermes pinned
+
+- Added `vps/hermes/VERSION` (`release=v0.23.2`, `commit=ae2a81ccc00e`, not deployed). The `check-drift.py`
+  collector runs `hermes --version` as the agent user and sends the `Hermes Agent ...` line (the first one, so login-profile output above it is skipped); the laptop matches it against
+  strict patterns and prints a `version` line. A different release or commit, an unreadable line, empty output or a
+  failing command is drift (exit 1); a missing or malformed `VERSION` stops the check (exit 2). The lockstep line is unchanged.
+- Tests with the fake host cover each case. No live run and no deploy: both stay the owner's.
+
 ## 2026-12-09: step 5, `setup/check-brain.py`
 
 - Built `setup/check-brain.py`: read-only, stdlib only. It takes a brain path and names every missing or

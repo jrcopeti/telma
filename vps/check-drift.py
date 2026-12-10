@@ -3,7 +3,7 @@
 
 Run from the local machine: python3 vps/check-drift.py
 One line per file in deploy.manifest (path, status, owner:group, mode, short hash of the host file),
-then the Hermes lockstep and `hermes hooks doctor`. The doctor runs each hook once on a test payload,
+then the Hermes lockstep, `hermes hooks doctor` and the Hermes version against vps/hermes/VERSION. The doctor runs each hook once on a test payload,
 so cron-alert posts one `test-session` alert per check. Exit 0 when everything is in sync and ok,
 1 on drift, 2 when the check can't run. DRIFT_HOST_ROOT=<folder> reads a fake host from that folder
 instead of the VPS (the tests). TELMA_HOST (default agents-vps) and TELMA_USER (default agent) name
@@ -30,6 +30,9 @@ except ImportError:
 
 REPO = Path(__file__).resolve().parent.parent
 MANIFEST = "vps/deploy.manifest"
+VERSION_FILE = "vps/hermes/VERSION"
+RELEASE_RE = r"v\d+\.\d+\.\d+"
+COMMIT_RE = r"[0-9a-f]{12,}"
 
 
 def setting(name, default, shape, want="a plain name"):
@@ -147,6 +150,9 @@ for d in req["installs"]:
 code, text = run(req["as_agent"] + ["hermes hooks doctor"])
 lines = [l for l in text.splitlines() if l.strip()]
 out["doctor"] = {"code": code, "last": lines[-1].strip() if lines else ""}
+code, text = run(req["as_agent"] + ["hermes --version"])
+banner = [l.strip() for l in text.splitlines() if l.startswith("Hermes Agent ")]  # her login profile may print above it
+out["version"] = {"code": code, "first": (banner or [""])[0][:200]}
 print(json.dumps(out))
 '''
 
@@ -175,6 +181,36 @@ def read_manifest():
             raise Stop(f"{MANIFEST}:{n}: a tree's two paths end in /, other paths don't")
         rows.append(row)
     return rows
+
+
+def read_version():
+    """The pinned release and commit: two lines, release=vX.Y.Z and commit=<12 or more lowercase hex>."""
+    try:
+        text = (REPO / VERSION_FILE).read_text()
+    except (OSError, UnicodeDecodeError) as e:
+        raise Stop(f"{VERSION_FILE} can't be read: {type(e).__name__}")
+    shapes = {"release": RELEASE_RE, "commit": COMMIT_RE}
+    found = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        key, _, value = line.partition("=")
+        if key not in shapes or key in found or not re.fullmatch(shapes[key], value):
+            raise Stop(f"{VERSION_FILE}:{n}: want release=vX.Y.Z and commit=<12 or more lowercase hex digits>, each once")
+        found[key] = value
+    if len(found) != len(shapes):
+        raise Stop(f"{VERSION_FILE}: needs both release= and commit=")
+    return found["release"], found["commit"]
+
+
+def version_line(pinned, host):
+    """Compare the pinned release and commit with the host's `hermes --version` first line.
+    Only parts matched by the strict patterns are ever shown, never the raw host text."""
+    release, commit = pinned
+    m = re.fullmatch(rf"Hermes Agent ({RELEASE_RE}) \([^)]*\)(?: · [^·]+)* · local ({COMMIT_RE})", host["first"]) if host["code"] == 0 else None
+    if m is None:
+        return f"unreadable (pinned {release} {commit})"
+    if m.groups() == pinned:
+        return f"ok {release} {commit}"
+    return f"differs: pinned {release} {commit}, found {m.group(1)} {m.group(2)}"
 
 
 _cache = {}  # (path, mtime, size) -> the checked values: the file is read, and git asked, once per run
@@ -397,6 +433,7 @@ def check():
         raise Stop("PyYAML is missing: pip install pyyaml")
     rows = read_manifest()
     refuse_foreign_home(rows)
+    pinned = read_version()
     values = private_values()
     repo = Repo()
 
@@ -508,16 +545,19 @@ def check():
     doctor = host["doctor"]
     hooks = "ok" if doctor["code"] == 0 and doctor["last"] == "All shell hooks look healthy." \
         else doctor["last"] or f"doctor failed ({doctor['code']})"
+    version = version_line(pinned, host["version"])
 
     for _, text in lines:
         print(text)
     print(f"{'hermes':<44} {hermes}")
     print(f"{'hooks':<44} {hooks}")
+    print(f"{'version':<44} {version}")
     drift = [s for s, _ in lines if s != "in sync"]
     tag = git("rev-parse", "--short", repo.ref, check=False).stdout.decode().strip() if repo.tagged else "none"
     print(f"summary: {len(lines) - len(drift)} of {len(lines)} in sync, hermes {hermes.split()[0].rstrip(':')}, "
-          f"hooks {'ok' if hooks == 'ok' else 'not ok'}, {TAG} {tag}")
-    return 0 if not drift and hermes.startswith("ok") and hooks == "ok" else 1
+          f"hooks {'ok' if hooks == 'ok' else 'not ok'}, version {'ok' if version.startswith('ok') else 'not ok'}, {TAG} {tag}")
+    return 0 if not drift and hermes.startswith("ok") and hooks == "ok" \
+        and version.startswith("ok") else 1
 
 
 def main():

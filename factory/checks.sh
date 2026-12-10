@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The factory's gate runs this in each job's worktree; it must exit 0 only when the branch is good.
-# Mirrors the jobs in .github/workflows/tests.yml and secret-scan.yml; keep the two in step.
+# Mirrors the jobs in .github/workflows/tests.yml and secret-scan.yml, and the unit tests of
+# check-brain.yml; keep them in step. The `brain-template` job of check-brain.yml is left out on
+# purpose: it checks out another repo over the network.
 set -euo pipefail
 
 # macOS has no `timeout`, and the vps tests call it. Expose only that one tool from Homebrew's
@@ -22,6 +24,7 @@ python3 -c 'import sys; assert sys.version_info[:2] >= (3, 12)' 2>/dev/null \
 python3 -c 'import yaml' 2>/dev/null || need "PyYAML is needed: make the venv named above"
 
 python3 -m unittest vps/test_sync_brain.py
+python3 -m unittest setup/test_check_brain.py
 bash vps/test-memory-diff.sh
 bash vps/test-triage-gate.sh
 bash vps/test-exfil-tripwire.sh

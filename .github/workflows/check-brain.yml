@@ -1,0 +1,40 @@
+name: check-brain
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the Python version
+        run: python3 -c 'import sys; assert sys.version_info[:2] >= (3, 12), sys.version'
+
+      - name: Test the brain check
+        run: python3 -m unittest setup/test_check_brain.py
+
+  brain-template:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A normal checkout keeps .git, which the check needs (.git/hooks, .git/config).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: jrcopeti/brain-template
+          path: brain-template
+          persist-credentials: false
+
+      - name: Check the template against Telma's contract
+        run: python3 setup/check-brain.py brain-template

@@ -8,6 +8,7 @@
 | `feat/setup-2-host-user-env` | 2 | merged (#122) |
 | `feat/setup-2b-deploy-tags` | 2b | code and tests done; PR open |
 | `feat/issue-133-3e-the-eval-s` | 3e | code and tests done; PR open |
+| `feat/issue-135-5-write-setup-check` | 5 | code and tests done; PR open |
 | `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | merged (#121) |
 
 ## 2026-11-27: design
@@ -363,3 +364,14 @@
   strict patterns and prints a `version` line. A different release or commit, an unreadable line, empty output or a
   failing command is drift (exit 1); a missing or malformed `VERSION` stops the check (exit 2). The lockstep line is unchanged.
 - Tests with the fake host cover each case. No live run and no deploy: both stay the owner's.
+
+## 2026-12-09: step 5, `setup/check-brain.py`
+
+- Built `setup/check-brain.py`: read-only, stdlib only. It takes a brain path and names every missing or
+  wrong-kind path (relative to the root), exit 0 / 1 / 2 (ok / problems / bad argument).
+- The list of required paths is a constant in the script. `setup/test_check_brain.py` has a drift test that reads
+  `docker_volumes` in `config.overrides.yaml`, `FOLDERS` and `ALLOWED` in `sync-brain.py` and the folders of
+  `vps/brain-skills/` as text, and fails when the list disagrees with any of them.
+- New workflow `.github/workflows/check-brain.yml` runs the unit tests and the script on a checkout of
+  `brain-template`. `tests.yml` is protected, so it is a separate file.
+- Still the owner's: add `python3 -m unittest setup/test_check_brain.py` to `factory/checks.sh` (protected).

@@ -109,7 +109,7 @@ verified" date.
   something beyond `--update` (a new or renamed values-file key, a manifest or brain-layout change, a
   Hermes major jump). Minor: new behaviour, or changed files that `--update` applies by itself. Patch:
   fixes, and docs that change no live file. A pre-release tag (`v1.1.0-rc.1`) is never offered to a
-  user. The first release is `v1.0.0` (a later step). The tag message says why the number was chosen.
+  user. The first release is `v1.0.0` (step 12, before the acceptance run). The tag message says why the number was chosen.
   A release is exactly `vX.Y.Z` (`^v[0-9]+\.[0-9]+\.[0-9]+$`): anything else is not one. A pushed tag
   is never moved or deleted; a mistake gets a new patch. "Descends" is checked by git ancestry, never
   by tag date. When the target's major is higher than the deployed one, `--update` prints the tag
@@ -167,14 +167,16 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 | 9 | Write `setup/SETUP.md` and `setup/answers.example` for the reader above, with screenshots for the Discord and GitHub ☝️ stops (no IDs in them), plus a CI check that every `vps/` path the guide names exists. | The guide covers Step 0 (with the Mac or server question), the install from the highest release, Verify, Updating (`deploy.py --update`) and the private-copy aside; CI is green. | todo |
 | 10 | Check `telma-test` can't clash with the live agents: systemd unit names, gateway ports, rootless Docker, `/opt/hermes-guard`, the network guard's uid rules, alert webhooks. | Each shared piece is listed in the devlog as separate or handled, and the owner says go. | todo |
 | 11 | Run the guide as `telma-test` on the VPS with a fresh agent, from a plain clone; fix the guide and add Traps from the run; link it from the README; add "Last verified"; delete `telma-test`. | Verify passes on the run, `check-drift.py` is clean for `telma-test`, its refs came back from its host log in a second clone, `deploy.py --update` took it to a newer release, and the user is gone afterwards. | todo |
+| 12 | **First release `v1.0.0`:** write `CHANGELOG.md` at the repo root with the `changelog-generator` skill (Keep a Changelog layout, one `1.0.0` section from the history to the release commit, in plain words), state in `docs/deploy/PLAN.md` that each release adds a section to it, then the owner cuts the annotated `v1.0.0` tag with the Decisions' notes. An owner step, run with Claude's help, never a factory job. | `CHANGELOG.md` has a `1.0.0` section; `git tag -l v1.0.0` shows an annotated tag on a commit that is `deployed` and on `origin/main`, its message saying what changed, what the user will notice and whether the eval ran; `deploy.py --update` offers it to a clone that is older than it (after 8b). | todo |
 
 ## Needs the owner
 
 - A yes before each `check-drift.py` or `deploy.py` run against the live host (steps 3c, 3d, 4, 8b, 8c, 11).
 - Step 2b's first full deploy: until the owner runs one, the deploy line and the pushed `deploy/*` tag are tested but not seen live (only a `--deployed` line is in the host log).
 - Step 3d: the live `check-drift.py` run with `TIMEZONE=Europe/Berlin` (the filled file equal to the live one), then a yes to deploy `triage-gate.sh`, whose manifest mode changes.
-- Step 8a: each release, cut by the owner as `vX.Y.Z`, with its plain-words notes and the reason for its number; the first one before step 8c's tests can be tried live.
-- Labelling: the factory has no dependency order, so the owner puts `factory` on a later step once what it needs has merged: 7 after 5, 8b after 8a, 8c after 7 and 8b, 9 after 3d, 3e and 8c.
+- Step 12: the `v1.0.0` tag, cut by the owner on a `deployed` commit after steps 8c and 9 and before step 11 (the acceptance run installs from it), with the eval line in its message. The owner cuts a later release (a patch is enough) for step 11's `--update` check. Step 12 never gets the `factory` label, and its issue is filed with `sync-issues.py --no-factory 12`.
+- Step 8a: each release, cut by the owner as `vX.Y.Z`, with its plain-words notes and the reason for its number. Step 8c's tests run on a fake host; its live try is step 11, after `v1.0.0`.
+- Labelling: the factory has no dependency order, so the owner puts `factory` on a later step once what it needs has merged: 7 after 5, 8b after 8a, 8c after 7 and 8b, 9 after 3d, 3e and 8c; 12 is never labelled (owner step, after 8c and 9).
 - Step 10: the go for a second Hermes on the live host.
 - Step 11: a yes to create `telma-test`; the ☝️ steps (a throwaway Discord server, a test brain from
   the template, an OpenRouter key); a yes for each job switch-on; a yes to delete the user.
@@ -194,6 +196,7 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 | [docs/deploy/PLAN.md](../deploy/PLAN.md), [vps/README.md](../../vps/README.md) | Releases (`vX.Y.Z`, what each number means) and how the owner cuts one (8a); `deploy.py --update` (8b, 8c). | 8a–8c |
 | [AGENTS.md](../../AGENTS.md) | The eval rule covers the owner's Telma; a user's update takes the release's eval record. | 8c |
 | [README.md](../../README.md) | Quick Start links `setup/SETUP.md`. | 11 |
+| [docs/deploy/PLAN.md](../deploy/PLAN.md) | Each release adds a section to `CHANGELOG.md`. | 12 |
 
 ## Open
 

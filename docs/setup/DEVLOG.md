@@ -390,3 +390,13 @@
 - Review fixes: a release is exactly `vX.Y.Z`, pushed tags are never moved, ancestry decides "descends", and a
   jump to a higher major shows its manual steps and asks a separate yes (8b's tests cover it). The `v*` fetch
   in the code changes only when 8b lands.
+
+## 2026-12-12: step 12, the first release
+
+- Added step 12: `CHANGELOG.md`, generated with the `changelog-generator` skill, and the first release tag
+  `v1.0.0`, on a `deployed` commit after the acceptance run (step 11). The owner cuts the tag; the factory
+  doesn't. Follows the semver decision of the same day.
+- `CHANGELOG.md` sits at the repo root in the Keep a Changelog layout, one section per release, so users and
+  agents find it first. `docs/deploy/PLAN.md` gets one rule: each release adds its section.
+- Order (review fix): `v1.0.0` is cut after 8c and 9 and before the acceptance run (11), which installs from
+  it; a later release serves step 11's `--update` check. Step 12 is an owner step and is never labelled `factory`.

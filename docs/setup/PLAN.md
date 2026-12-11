@@ -79,14 +79,14 @@ verified" date.
 - **A private copy is the advanced aside for users who change code.** `gh repo create --private`,
   push only `main` to it (not a mirror, which would carry the owner's `deployed` and `deploy/*`
   tags), and add `jrcopeti/telma` as `upstream`. Updating there is by hand: fetch only the release
-  tags (`git fetch upstream 'refs/tags/release/*:refs/tags/release/*'`), merge a release, push
+  tags (`git fetch upstream 'refs/tags/v*:refs/tags/v*'`; the guide says to ignore any that isn't `vX.Y.Z`), merge a release, push
   `main` and that tag to their own `origin`, then `deploy.py` with a yes per file. `--update` is for
   plain clones only.
 - **The repo still tracks every deploy, in the user's own refs.** `DEPLOY_TAGS` is required in the
   values file; without it `deploy.py` and `check-drift.py` stop, so a new clone of the owner's can't
   quietly change how it records (owner, 2026-11-30). `DEPLOY_TAGS=local`, which the guide writes,
   keeps the record in `refs/telma/deployed` and `refs/telma/deploy/<date>-<n>`, never reads
-  `origin`'s `deployed` or `deploy/*`, and never pushes; fetches take only `release/*` tags, and
+  `origin`'s `deployed` or `deploy/*`, and never pushes; fetches take only `v*` tags, and
   refs outside `refs/tags` never clash with the owner's tags. `DEPLOY_TAGS=origin` keeps today's
   behaviour, `deployed` and `deploy/<date>-<n>` tags pushed to `origin`, for the owner and for a
   private copy; a failed push still stops the run there. `check-drift.py` reads `deployed` from
@@ -101,14 +101,23 @@ verified" date.
   laptop keeps the history. It restores them before it numbers a new `deploy/<date>-<n>`, so a new
   clone never reuses a number. Keyed by user, so `telma-test` and `agent` stay apart.
 - **Users follow releases, not `main`** (owner, 2026-11-30). The owner cuts a release as an
-  annotated tag `release/<date>-<n>`, only on a commit that is `deployed` on the owner's host. Its
+  annotated tag `vX.Y.Z` ([semver](https://semver.org); owner, 2026-12-12), only on a commit that is `deployed` on the owner's host. Its
   message says in plain words what changed, what the user will notice, and whether the eval ran,
   or that the owner skipped it (a waived `SOUL.md` deploy can be released; owner, 2026-11-30). `deploy.py` accepts HEAD at a release tag on `origin/main`
   as well as `main` as pushed.
-- **The install starts from the newest release,** not from `main`: the guide checks it out
+- **What each number means,** for a user's own Telma (owner, 2026-12-12). Major: the user must do
+  something beyond `--update` (a new or renamed values-file key, a manifest or brain-layout change, a
+  Hermes major jump). Minor: new behaviour, or changed files that `--update` applies by itself. Patch:
+  fixes, and docs that change no live file. A pre-release tag (`v1.1.0-rc.1`) is never offered to a
+  user. The first release is `v1.0.0` (a later step). The tag message says why the number was chosen.
+  A release is exactly `vX.Y.Z` (`^v[0-9]+\.[0-9]+\.[0-9]+$`): anything else is not one. A pushed tag
+  is never moved or deleted; a mistake gets a new patch. "Descends" is checked by git ancestry, never
+  by tag date. When the target's major is higher than the deployed one, `--update` prints the tag
+  message and the manual steps first, and asks a separate yes (or stops) before it checks anything out.
+- **The install starts from the highest release,** not from `main`: the guide checks it out
   before the first deploy, so `deployed` is a release from the start.
-- **Updating is one command and one yes.** `deploy.py --update` fetches the `release/*` tags, finds
-  the newest release that descends from the deployed commit, prints its notes, asks one yes, checks
+- **Updating is one command and one yes.** `deploy.py --update` fetches the `v*` tags, finds
+  the highest version that descends from the deployed commit, prints its notes, asks one yes, checks
   it out, and applies all of it: the copied files, the Hermes config keys, the jobs and the brain
   skills, the parts a per-file deploy only prints steps for. Then it restarts and runs Verify. It
   never offers a release that is older than, or not after, what is deployed; then it says there is
@@ -152,10 +161,10 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 | 5 | Write `setup/check-brain.py`, its tests and its CI job. | It passes on a copy of `brain-template` and names each missing path on a broken copy. | done 2026-12-09 (#156) |
 | 6 | Generalise `vps/kill-switch.md` (any host is the default, ticket-bay-bot one aside), and write `~` for the agent user's home in `vps/README.md` and `brain-skills/README.md`. | Each reads correctly for a host with Telma alone under another user. | done 2026-12-09 (#154) |
 | 7 | Write `setup/verify.py`: plain words over `check-drift.py` and `check-brain.py`, raw output behind a flag. | Tests cover all good, drift, a missing brain path and an unreachable host, each with the line a user sees and what to do. | todo |
-| 8a | **Releases:** `deploy.py` accepts HEAD at a release tag on `origin/main` as well as `main` as pushed. Write how the owner cuts a release (an annotated tag `release/<date>-<n>`, only on a commit that is `deployed`, its message saying in plain words what changed, what the user will notice and whether the eval ran) in `docs/deploy/PLAN.md`. | Tests cover HEAD at a release tag on `origin/main` (accepted), a release tag off `origin/main` (refused) and `main` as pushed (still accepted). | todo |
-| 8b | **`deploy.py --update`, the files:** fetch the `release/*` tags, find the newest release that descends from the deployed commit, print its notes, ask one yes, check it out and copy its files. For plain clones only. | Tests cover an update across two releases, a deployed commit that is not a release, a newer release that isn't after the deployed commit (not offered), a release tag off `origin/main` (refused) and nothing to update. | todo |
+| 8a | **Releases:** `deploy.py` accepts HEAD at a release tag on `origin/main` as well as `main` as pushed. Write how the owner cuts a release (an annotated tag `vX.Y.Z` chosen by the rules in Decisions, only on a commit that is `deployed`, its message saying in plain words what changed, what the user will notice and whether the eval ran) in `docs/deploy/PLAN.md`. | Tests cover HEAD at a release tag on `origin/main` (accepted), a release tag off `origin/main` (refused), a tag not shaped `vX.Y.Z` such as `release/x` or `v1.0` (not a release) and `main` as pushed (still accepted). | todo |
+| 8b | **`deploy.py --update`, the files:** fetch the `v*` tags, find the highest version that descends from the deployed commit, print its notes, ask one yes, check it out and copy its files. For plain clones only. | Tests cover an update across two releases, a deployed commit that is not a release, a higher version that isn't after the deployed commit (not offered), a pre-release tag (never offered), a version sorted by number not text (`v1.10.0` after `v1.9.0`), a release tag off `origin/main` (refused), a jump to a higher major (the manual steps shown and a separate yes asked), a tag not shaped `vX.Y.Z` (ignored) and nothing to update. The fetch in `vps/test_deploy_tags.py` takes `v*` instead of `release/*`; until 8b lands the code still fetches `release/*`. | todo |
 | 8c | **`deploy.py --update`, the rest:** also apply the release's Hermes config keys, jobs and brain skills, restart, and run Verify (`setup/verify.py`, step 7). Take the release's eval record in place of a results file. AGENTS.md's eval rule names the user's case. | Tests cover a release changing a config key, a job and a brain skill (all applied), a release with a skipped eval named before the yes, a user on an untested chain told before the yes, and Verify run after the restart. | todo |
-| 9 | Write `setup/SETUP.md` and `setup/answers.example` for the reader above, with screenshots for the Discord and GitHub ☝️ stops (no IDs in them), plus a CI check that every `vps/` path the guide names exists. | The guide covers Step 0 (with the Mac or server question), the install from the newest release, Verify, Updating (`deploy.py --update`) and the private-copy aside; CI is green. | todo |
+| 9 | Write `setup/SETUP.md` and `setup/answers.example` for the reader above, with screenshots for the Discord and GitHub ☝️ stops (no IDs in them), plus a CI check that every `vps/` path the guide names exists. | The guide covers Step 0 (with the Mac or server question), the install from the highest release, Verify, Updating (`deploy.py --update`) and the private-copy aside; CI is green. | todo |
 | 10 | Check `telma-test` can't clash with the live agents: systemd unit names, gateway ports, rootless Docker, `/opt/hermes-guard`, the network guard's uid rules, alert webhooks. | Each shared piece is listed in the devlog as separate or handled, and the owner says go. | todo |
 | 11 | Run the guide as `telma-test` on the VPS with a fresh agent, from a plain clone; fix the guide and add Traps from the run; link it from the README; add "Last verified"; delete `telma-test`. | Verify passes on the run, `check-drift.py` is clean for `telma-test`, its refs came back from its host log in a second clone, `deploy.py --update` took it to a newer release, and the user is gone afterwards. | todo |
 
@@ -164,7 +173,7 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 - A yes before each `check-drift.py` or `deploy.py` run against the live host (steps 3c, 3d, 4, 8b, 8c, 11).
 - Step 2b's first full deploy: until the owner runs one, the deploy line and the pushed `deploy/*` tag are tested but not seen live (only a `--deployed` line is in the host log).
 - Step 3d: the live `check-drift.py` run with `TIMEZONE=Europe/Berlin` (the filled file equal to the live one), then a yes to deploy `triage-gate.sh`, whose manifest mode changes.
-- Step 8a: each release, cut by the owner, with its plain-words notes; the first one before step 8c's tests can be tried live.
+- Step 8a: each release, cut by the owner as `vX.Y.Z`, with its plain-words notes and the reason for its number; the first one before step 8c's tests can be tried live.
 - Labelling: the factory has no dependency order, so the owner puts `factory` on a later step once what it needs has merged: 7 after 5, 8b after 8a, 8c after 7 and 8b, 9 after 3d, 3e and 8c.
 - Step 10: the go for a second Hermes on the live host.
 - Step 11: a yes to create `telma-test`; the ☝️ steps (a throwaway Discord server, a test brain from
@@ -182,7 +191,7 @@ Telma too; each ends with `check-drift.py` clean against the live host and nothi
 | [docs/deploy/PLAN.md](../deploy/PLAN.md) | The filled-`SOUL.md` and values-file decisions cover the new placeholders. | 3a |
 | [docs/evals/PLAN.md](../evals/PLAN.md) | The eval stamps the model from the filled config. | 3e |
 | [vps/kill-switch.md](../../vps/kill-switch.md), [vps/brain-skills/README.md](../../vps/brain-skills/README.md) | Any host and user. | 6 |
-| [docs/deploy/PLAN.md](../deploy/PLAN.md), [vps/README.md](../../vps/README.md) | Releases and how the owner cuts one (8a); `deploy.py --update` (8b, 8c). | 8a–8c |
+| [docs/deploy/PLAN.md](../deploy/PLAN.md), [vps/README.md](../../vps/README.md) | Releases (`vX.Y.Z`, what each number means) and how the owner cuts one (8a); `deploy.py --update` (8b, 8c). | 8a–8c |
 | [AGENTS.md](../../AGENTS.md) | The eval rule covers the owner's Telma; a user's update takes the release's eval record. | 8c |
 | [README.md](../../README.md) | Quick Start links `setup/SETUP.md`. | 11 |
 

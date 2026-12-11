@@ -375,3 +375,18 @@
 - New workflow `.github/workflows/check-brain.yml` runs the unit tests and the script on a checkout of
   `brain-template`. `tests.yml` is protected, so it is a separate file.
 - Still the owner's: add `python3 -m unittest setup/test_check_brain.py` to `factory/checks.sh` (protected).
+
+## 2026-12-12: releases follow semver
+
+- The owner chose semantic versioning for releases: annotated tags `vX.Y.Z` replace `release/<date>-<n>`.
+  Deploy tags (`deploy/<date>-<n>`) are unchanged: they log what was copied to the host, not a release.
+- Steps 8a to 8c were still `todo`, so only their rows and the decisions changed; no code did. The fetch
+  in step 2b's test (`release/*`, done) changes with 8b.
+- What each number means (owner, 2026-12-12): major when a user must do something beyond `--update`,
+  minor for new behaviour or files `--update` applies itself, patch for fixes and docs only. `--update`
+  offers the highest version that descends from the deployed commit and never a pre-release.
+- The first release, `v1.0.0`, and a `CHANGELOG.md` come as a later step, added with `/add-step` after
+  this plan PR merges.
+- Review fixes: a release is exactly `vX.Y.Z`, pushed tags are never moved, ancestry decides "descends", and a
+  jump to a higher major shows its manual steps and asks a separate yes (8b's tests cover it). The `v*` fetch
+  in the code changes only when 8b lands.

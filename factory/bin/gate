@@ -9,6 +9,10 @@ The gate runs the main checkout's factory/checks.sh inside the job's worktree,
 so a branch can't change the checks it is judged by. It also fails when the
 branch modifies or deletes a file matching config.json `protected_paths`
 (fnmatch patterns, where `*` also matches `/`). Adding new files is fine.
+
+When config.json `brain.path` is set, it also fails when the branch's added lines, the PR body or
+a commit message copy a run of `brain.leak_words` words from the brain (see leakcheck.py); the
+`## Leak check` section of checks.md names the brain file, the phrase and where it was found.
 """
 
 import fnmatch
@@ -17,6 +21,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+import leakcheck
 
 REPO = Path(__file__).resolve().parents[2]
 FACTORY = REPO / "factory"
@@ -51,6 +57,59 @@ def protected_changes(worktree):
     return hits
 
 
+def added_lines(worktree):
+    """The lines the branch adds against the base, joined; removed and context lines don't count."""
+    diff = subprocess.run(["git", "diff", "--unified=0", "--no-color", "--no-ext-diff",
+                           f"origin/{CONFIG['base_branch']}...HEAD"],
+                          cwd=worktree, capture_output=True, text=True, errors="replace")
+    if diff.returncode != 0:
+        die(f"`git diff` failed: {diff.stderr.strip()}")
+    added, in_hunk = [], False
+    for line in diff.stdout.splitlines():
+        if line.startswith("@@"):
+            in_hunk = True
+        elif line.startswith("diff --git "):
+            in_hunk = False
+        elif in_hunk and line.startswith("+"):
+            added.append(line[1:])
+    return "\n".join(added)
+
+
+def leak_check(worktree, job):
+    """(findings, checked): findings are lines naming where and what leaked; checked is False with no brain set."""
+    base = CONFIG["base_branch"]
+    try:
+        brain = leakcheck.load(CONFIG)
+    except leakcheck.LeakCheckError as e:
+        return [str(e)], True
+    if not brain:
+        return [], False
+    findings = []
+    try:
+        in_base = brain.base_runs(worktree, base)
+        sources = {"added lines": added_lines(worktree)}
+        log = subprocess.run(["git", "log", f"origin/{base}..HEAD", "--format=%B"], cwd=worktree,
+                             capture_output=True, text=True, errors="replace")
+        if log.returncode != 0:
+            die(f"`git log` failed: {log.stderr.strip()}")
+        sources["commit messages"] = log.stdout
+        if job.get("pr"):
+            view = subprocess.run(["gh", "pr", "view", str(job["pr"]), "--json", "body"],
+                                  cwd=worktree, capture_output=True, text=True)
+            try:
+                if view.returncode != 0:
+                    raise ValueError(view.stderr.strip() or "gh failed")
+                sources["PR body"] = json.loads(view.stdout)["body"] or ""
+            except (ValueError, KeyError, TypeError) as e:
+                findings.append(f"PR body: could not be read, so it is not checked: {e}")
+    except leakcheck.LeakCheckError as e:
+        die(str(e))
+    for where, text in sources.items():
+        for rel, run in brain.matches(text, in_base):
+            findings.append(f'{where}: brain file {rel}, phrase "{run}"')
+    return findings, True
+
+
 def run_checks(worktree):
     start = time.monotonic()
     res = subprocess.run(["bash", str(CHECKS)], cwd=worktree, capture_output=True, text=True)
@@ -65,14 +124,16 @@ def gate(job_id):
     round_dir = FACTORY / "jobs" / job_id / f"round-{job['round']}"
     commit = git(worktree, "rev-parse", "HEAD").strip()
     protected = protected_changes(worktree)
+    leaks, leak_checked = leak_check(worktree, job)
     code, log, seconds = run_checks(worktree)
-    verdict = "PASS" if code == 0 and not protected else "FAIL"
+    verdict = "PASS" if code == 0 and not protected and not leaks else "FAIL"
     name = "checks"
     (round_dir / f"{name}.log").write_text(log)
     tail = "\n".join(log.rstrip().splitlines()[-TAIL:])
     summary = [
         f"checks.sh {'passed' if code == 0 else f'failed with exit {code}'} in {seconds}s",
         f"Protected paths: {'changed: ' + ', '.join(protected) if protected else 'none changed'}",
+        *([f"Leak check: {'found ' + str(len(leaks)) if leaks else 'nothing found'}"] if leak_checked else []),
         f"Commit {commit[:7]}",
     ]
     (round_dir / f"{name}.md").write_text(
@@ -80,10 +141,12 @@ def gate(job_id):
         "## Summary\n" + "\n".join(f"- {s}" for s in summary) + "\n\n"
         "## Protected paths\n"
         + ("\n".join(f"- {p}" for p in protected) if protected else "None changed.")
+        + ("\n\n## Leak check\n" + ("\n".join(f"- {l}" for l in leaks) if leaks else "Nothing found.") if leak_checked else "")
         + f"\n\n## checks.sh\nExit {code} in {seconds}s. Last {TAIL} lines of {name}.log:\n\n```\n{tail}\n```\n"
     )
     print(f"GATE: {verdict} ({job_id} round {job['round']}, checks.sh exit {code} in {seconds}s"
-          + (f", protected paths changed: {', '.join(protected)}" if protected else "") + ")")
+          + (f", protected paths changed: {', '.join(protected)}" if protected else "")
+          + (f", leak check: {'; '.join(leaks)}" if leaks else "") + ")")
     sys.exit(0 if verdict == "PASS" else 1)
 
 

@@ -29,6 +29,7 @@ route (script)       → reviewers + models from risk/surfaces via config.json
 worktree             → <type>/issue-<n>-<slug> from origin/<base>, type from intake
 spec-writer (models.spec-writer) → spec.md
 builder (models.builder)     → commits; the first push opens a draft PR "Closes #<n>"; updates the epic's PLAN/DEVLOG
+prose-writer (models.prose-writer) → only when the round changed a `public_prose_paths` file: rewords it with the humanizer skill, never a claim
 gate (script)        → checks.sh; FAIL → builder gets the log, no reviewers spawned
 reviewers (routing, surface_reviewers)   → code + adversarial always, security on that surface, ux + ui only with a frontend;
                        parallel, WAIT FOR ALL; CHANGES → builder → gate → reviewers
@@ -76,7 +77,7 @@ Spawn every agent with the Agent tool, in the background, with
 `subagent_type` set to the agent's name. The agents' frontmatter names no
 model: `config.json` is the one place models are set. Pass `model` on every spawn: from
 `job.json` `agents.reviewers` for a reviewer, and from `config.json` `models`
-for intake, spec-writer, builder and approver. When the owner names another
+for intake, spec-writer, builder, prose-writer and approver. When the owner names another
 model for an agent, pass that one instead, for this run only, and say so in the
 status line. Each agent replies with one line;
 you are notified when it finishes, and you advance that job then. While agents
@@ -123,8 +124,18 @@ gate's `round-<N-1>/checks.md`, the reviews in `round-<N-1>/`, or
 `feedback-<k>.md`. When it returns, read `build.md`'s first line:
 
 - `STATUS: READY`: `factory/bin/job advance <id> gate`, then go to **gate**. If
-  `advance` refuses (nothing pushed, no PR, a dirty tree), resume the builder
+  `advance` refuses because the round changes public prose, run
+  `factory/bin/job advance <id> prose` and go to **prose**. If it refuses for
+  another reason (nothing pushed, no PR, a dirty tree), resume the builder
   once with the refusal. If it refuses again, stop this job and tell the user.
+- `STATUS: BLOCKED`: `factory/bin/job advance <id> needs-human`.
+
+**prose.** Spawn `prose-writer` with `<header> Prose round <N>.` When it returns,
+read `prose.md`'s first line:
+
+- `STATUS: DONE`: `factory/bin/job advance <id> gate`, then go to **gate**. If
+  `advance` refuses, resume the writer once with the refusal. If it refuses
+  again, stop this job and tell the user.
 - `STATUS: BLOCKED`: `factory/bin/job advance <id> needs-human`.
 
 **gate.** Run `factory/bin/gate <id>`. It prints `GATE: PASS` or `GATE: FAIL`.
@@ -241,6 +252,11 @@ every routed reviewer to review the merge commit only, the diff of the recorded
 to the builder, and the approver follow, and `escalate_paths` still stop `approved`. A larger
 conflict, or one in a protected or escalate file, goes to `needs-human` as above.
 
+When the conflicted file is on `public_prose_paths`, `resolve-check` accepts the merge
+commit but gates and pushes nothing: it leaves the job in `prose`. Run **prose**, then
+**gate** (`factory/bin/gate <id>`, then review as usual). Reviewers review the merge
+commit and the writer's commits after `prose.head`.
+
 If the owner merges a PR while its job is still running, stop any agents still
 running for it.
 
@@ -249,7 +265,7 @@ running for it.
 Run `factory/bin/preflight` once per session, before any other command. It
 checks Python 3.10+, `gh`, the labels, `concurrency` (a positive whole number), `conflicts` (`small_lines` a positive whole number, `model` a name), and the skills the
 agents read from outside this repo (`adversarial-tester`, `pr-tour`, and
-`verify-in-browser` when `frontend` is true). If it prints FAIL, stop and show
+`verify-in-browser` when `frontend` is true, and `humanizer` when `public_prose_paths` is set). If it prints FAIL, stop and show
 the owner its output. Never start a job with a check failing.
 
 ## /factory run
@@ -281,7 +297,8 @@ the slot.
 **Resuming.** State lives in files, so a new session picks up where a dead one
 stopped. For a `resume` job, run that stage again: `intake` and `spec`
 respawn their agent; `build` spawns a new builder told it is resuming (it reads
-`build.md` and `git log` to see how far the last one got); `gate` runs the
+`build.md` and `git log` to see how far the last one got); `prose` respawns the
+prose-writer; `gate` runs the
 gate; `review` spawns only the reviewers whose `review-<r>.md` is missing in
 the current round; `approve` respawns the approver. A `needs-info` job the author has answered shows
 as `resume`: run `factory/bin/job advance <id> intake` and go to **intake**.

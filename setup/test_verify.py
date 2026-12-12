@@ -70,7 +70,7 @@ class VerifyTest(unittest.TestCase):
         ])
 
     def test_plus_perm_and_link(self):
-        drift = "a.txt   differs+perm  root 600 x\nb.txt   link\n"
+        drift = "a.txt   differs +perm  root 600 x\nb.txt   link\n"
         rc, out = self.verify("/brain", drift=(drift, "", 1))
         self.assertEqual(out.splitlines(), [
             "a.txt has the wrong owner or permissions on the server.", DEPLOY,

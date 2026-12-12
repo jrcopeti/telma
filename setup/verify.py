@@ -73,7 +73,7 @@ def drift_entries(rc, out, err):
                                f"Ask your agent to look at {name} on the server."))
         elif status == "missing":
             found.append(entry(f"{name} is missing on the server.", DEPLOY))
-        elif status and (status == "perm differs" or rest[len(status):].startswith("+perm")):
+        elif status and (status == "perm differs" or rest[len(status):].lstrip().startswith("+perm")):
             found.append(entry(f"{name} has the wrong owner or permissions on the server.", DEPLOY))
         else:
             found.append(entry(f"{name} on the server is different from the repo's copy.", DEPLOY))

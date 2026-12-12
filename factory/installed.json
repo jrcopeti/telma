@@ -1,26 +1,28 @@
 {
-  "version": "v0.1.5",
+  "version": "v1.6.0",
   "files": {
     ".claude/agents/approver.md": "2c3c1f0b7800a7eb9df5cb2d7b887865a3c65e660f04472036ba0ce7f73551b6",
-    ".claude/agents/builder.md": "a007fbe805c83e3ca2d41d299721ac92a97d2a2a70e1eb3c34f68df85e73872b",
+    ".claude/agents/builder.md": "bac2b45cf59cf60f4ec80d08f7e3cd307e116601de1d551f5b572328afd24a7b",
     ".claude/agents/intake.md": "ace483a14cf1fb03fdb7b1198f892a85398f016814abf232436dbde32057aa7b",
+    ".claude/agents/prose-writer.md": "d6653f7fec05c5483740c79b2853b7891398c78fb3506275134845bde8ab88e4",
     ".claude/agents/reviewer-adversarial.md": "520cec1a2c0f3c550594c0adf3c8d7c39758e77aa3057edf698c2f8c2c3a1278",
-    ".claude/agents/reviewer-code.md": "afcafe3863e715c41eccc20cc9570e05ecbaf9aace5eaea4cd0702f36c981a21",
+    ".claude/agents/reviewer-code.md": "c49dd52da0ed2ca9e3f5981f7df8627c7d6023f88c01b2c60ec45cf37961a92f",
     ".claude/agents/reviewer-security.md": "c3d940e8cea76c2886c189fe908c127b7814f551a9237f21bba3f76dc4edf121",
     ".claude/agents/reviewer-ui.md": "d95734ee75c82b5c66a9aeadc5c26d6a625c6a338fb40b16b9558fbbba705692",
     ".claude/agents/reviewer-ux.md": "fdec7fb1da9001096235c5835475a823b10317b06de60466c337706a4d950a9a",
-    ".claude/agents/spec-writer.md": "33726bd2c690776d9d81e0e80d2aee4f850b3d989e4e7acefa95628f21712312",
+    ".claude/agents/spec-writer.md": "3041c192bf1d84f43131ad2837729ac39467139af055480e54fed32e34d6231e",
     ".claude/skills/add-step/SKILL.md": "2eab6af90fc89c8729713d60cf34a569d7862f2cb7e3c53974e08da05832c8a1",
     ".claude/skills/add-step/scripts/next-number.py": "59b3f1316a99df69f93040c665c441d0f304e2bdb3acfd85c3b966362792a114",
-    ".claude/skills/factory/SKILL.md": "c60e7b190db8209a4e2f42266be5a09776224a36b4e6f47a0241e50ef7938d28",
+    ".claude/skills/factory/SKILL.md": "6c8a6df5ba18b05d0a172cf08959fe406b057c0ced802f2d01bcb1e14b05a58e",
     ".claude/skills/planning-epic/SKILL.md": "4b1095db232f85357706e6af75708359065495b2f9e615e66d40914dcb602483",
     ".claude/skills/planning-epic/scripts/sync-issues.py": "f703d634bbdff5593332151ae1fa1f19aa20b386a7334c359c7cd33432dcf271",
     "factory/bin/dashboard": "cdacaa124274963d4958b5b683f4a499bd5fa37c1f17b4db41ef43f22762e2a1",
-    "factory/bin/gate": "93b7cbdb41120214b3de003101fbe0c6fede651dd992568277e7762e847b06cc",
-    "factory/bin/job": "c4838189606c36573f61a1a0c13994c5ce64a9a34904f9e1c1bbdecc96d1d27f",
-    "factory/bin/preflight": "2779ac7ac0518e7c949c5bf8e4fc8ac49a751a39305a5006a1edcef61cfd4b37",
+    "factory/bin/gate": "85ef33a41a2a80bdf82c5d5ee1827200320c6ba04e5bd5a263a4b1b37a660a6f",
+    "factory/bin/job": "6fc1f275e030fd9f705e7040b86bb5a318178a1328a39bdc83f2d08811feaf46",
+    "factory/bin/leakcheck.py": "e99f15bbf968dc551485b933e5698fdeac927a54b0599c35e4c0b577ffa34780",
+    "factory/bin/preflight": "78198585ab207b10f8a836ad3e117cb8cec92c279b3b1ce21680091f2b0e9916",
     "factory/bin/route": "94b6b1d806415266c50ba705ab239f862a7e2352f69be36bb53b1e1b49cd035c",
-    "factory/conventions.md": "ed7a6845ccb9fa9414c9f4ca2a79bb1c93c9f063635d52879eadec462dfaee08",
-    "factory/dashboard.html": "73c996679959032a7194a885f2009ffa309c41e7e0c58b78a416ae337db33695"
+    "factory/conventions.md": "5293cedce09fbb5c419a9ddfbf9fa2c7d1863d2b21c8e11d135c2389792d5f37",
+    "factory/dashboard.html": "89a60a9296491a64ddcca38444259f667836147ea46040617fd9e98edfd8f9d7"
   }
 }

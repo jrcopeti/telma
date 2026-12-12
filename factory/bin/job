@@ -13,11 +13,13 @@ Usage:
   job advance <job> <stage>      move a job to <stage>, or refuse
   job feedback <job>             needs-human → build, with your feedback (stdin) as feedback-<k>.md
   job reject <job>               needs-info or needs-human → rejected, with your reason (stdin) as rejection.md
+  job brain-add <job> <path>     record one more brain note in the job's job.json, at the job's pinned commit
   job agents <job> <json>        record the routed agent set (called by factory/bin/route)
   job merge <job>                merge an approved PR, only when auto_merge.enabled and the PR is safe
   job sync-base <job>            merge the base into an approved or needs-human job's branch, gate and push it, never merge the PR;
                                  exits 3 with a SMALL-CONFLICT line when a small conflict goes to the resolver agent
-  job resolve-check <job>        check the resolver's merge commit of a small conflict, gate and push it, then review it
+  job resolve-check <job>        check the resolver's merge commit of a small conflict, gate and push it, then review it;
+                                 when it fixes a public prose file, stop at prose for the prose-writer instead
   job sync <job>                 refresh reviews, gate and cost from the job's files
   job summary [<job>...]         table of jobs: issue, stage, PR, cost, time
 
@@ -34,6 +36,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import leakcheck
+
 REPO = Path(__file__).resolve().parents[2]
 FACTORY = REPO / "factory"
 JOBS = FACTORY / "jobs"
@@ -47,11 +51,12 @@ TRANSITIONS = {
     "intake": {"needs-info", "rejected", "spec"},
     "needs-info": {"intake", "rejected"},
     "spec": {"build"},
-    "build": {"gate", "needs-human"},
+    "build": {"gate", "prose", "needs-human"},
+    "prose": {"gate", "needs-human"},
     "gate": {"review", "build", "needs-human"},
     "review": {"approve", "build", "needs-human"},
     "approve": {"approved", "needs-human"},
-    "approved": {"build", "rejected", "needs-human", "gate"},
+    "approved": {"build", "rejected", "needs-human", "gate", "prose"},
     "needs-human": {"build", "rejected"},
 }
 TERMINAL = {"merged", "rejected"}
@@ -263,6 +268,15 @@ def replied_since_question(issue):
 
 
 def comment(kind, number, body):
+    """Post a factory comment, unless the body copies the brain (config.json `brain`): then post nothing and refuse."""
+    try:
+        brain = leakcheck.load(CONFIG)
+        hits = brain.matches(body, brain.base_runs(REPO, BASE)) if brain else []
+    except leakcheck.LeakCheckError as e:
+        raise Refused(f"the leak check could not run, so nothing was posted: {e}")
+    if hits:
+        raise Refused("nothing was posted: the comment copies the brain: "
+                      + "; ".join(f'{rel} ("{run}")' for rel, run in hits))
     gh(kind, "comment", str(number), "--body", f"{MARKER}\n{body}")
 
 
@@ -378,20 +392,49 @@ def git(job, *args, check=True):
     return run(["git", *args], cwd=job["worktree"], check=check)
 
 
-def path_matches(job):
-    """Files the branch added, changed, deleted or renamed that match protected_paths or escalate_paths."""
-    patterns = CONFIG.get("protected_paths", []) + CONFIG.get("escalate_paths", [])
-    diff = git(job, "diff", "--name-status", "-z", f"origin/{BASE}...HEAD")
-    fields = diff.stdout.split("\0")
-    hits = []
+def changed_paths(job, span):
+    """Paths a git diff span adds, changes, deletes or renames, both paths of a rename or copy."""
+    fields = git(job, "diff", "--name-status", "-z", span).stdout.split("\0")
+    paths = []
     i = 0
     while i < len(fields) and fields[i]:
         count = 3 if fields[i][0] in "RC" else 2  # status, then one path, or two for R and C
-        for path in fields[i + 1:i + count]:
-            if any(fnmatch.fnmatch(path, p) for p in patterns) and path not in hits:
-                hits.append(path)
+        paths += [p for p in fields[i + 1:i + count] if p not in paths]
         i += count
-    return hits
+    return paths
+
+
+def matching(paths, patterns):
+    return [p for p in paths if any(fnmatch.fnmatch(p, pat) for pat in patterns)]
+
+
+def path_matches(job):
+    """Files the branch added, changed, deleted or renamed that match protected_paths or escalate_paths."""
+    patterns = CONFIG.get("protected_paths", []) + CONFIG.get("escalate_paths", [])
+    return matching(changed_paths(job, f"origin/{BASE}...HEAD"), patterns)
+
+
+def round_prose_files(job):
+    """Public prose files this round changed, from the round's first HEAD (the merge base for an older job).
+    A file that equals what a merge in the round brought in from the base branch isn't the round's."""
+    start = job.get("round_head") or git(job, "merge-base", "HEAD", f"origin/{BASE}").stdout.strip()
+    paths = matching(changed_paths(job, f"{start}..HEAD"), CONFIG.get("public_prose_paths", []))
+    merges = git(job, "rev-list", "--merges", "--parents", f"{start}..HEAD").stdout.splitlines()
+    merged = [sha for line in merges for sha in line.split()[2:]
+              if git(job, "merge-base", "--is-ancestor", sha, f"origin/{BASE}", check=False).returncode == 0]
+    return [p for p in paths if all(git(job, "diff", "--quiet", sha, "HEAD", "--", p, check=False).returncode
+                                    for sha in merged)]
+
+
+def start_prose(job, files):
+    """Enter prose: set the old prose.md aside and record the head the writer starts from."""
+    d = job_dir(job["id"])
+    if (d / "prose.md").exists():
+        k = 1
+        while (d / f"prose-{k}.md").exists():
+            k += 1
+        (d / "prose.md").rename(d / f"prose-{k}.md")
+    job["prose"] = {"head": git(job, "rev-parse", "HEAD").stdout.strip(), "files": files}
 
 
 def pr_state(job):
@@ -425,6 +468,7 @@ def check_reviews_done(job):
 
 def next_round(job):
     job["round"] += 1
+    job["round_head"] = git(job, "rev-parse", "HEAD").stdout.strip()
     round_dir(job).mkdir(exist_ok=True)
     job["gate"] = None
     job["reviews"] = {}
@@ -505,7 +549,7 @@ def advance(job, stage, why=None):
         require((d / "spec.md").exists(), "spec.md doesn't exist")
         next_round(job)
 
-    elif old == "build" and stage == "gate":
+    elif old == "build" and stage in {"gate", "prose"}:
         status = first_line(d / "build.md")
         require(status == "STATUS: READY", f"build.md starts with {status!r}, not STATUS: READY")
         require(not git(job, "status", "--porcelain").stdout.strip(), "the worktree has uncommitted changes")
@@ -520,11 +564,35 @@ def advance(job, stage, why=None):
             prs = gh_json("pr", "list", "--head", job["branch"], "--state", "open", "--json", "number,url")
             require(len(prs) == 1, f"expected one open PR from {job['branch']}, found {len(prs)}")
             job["pr"], job["pr_url"] = prs[0]["number"], prs[0]["url"]
+        files = round_prose_files(job)
+        if stage == "gate":
+            require(not files, f"the round changes public prose ({', '.join(files)}): advance {job['id']} prose")
+        else:
+            require(files, f"the round changes no public prose: advance {job['id']} gate")
+            start_prose(job, files)
 
     elif old == "build":  # → needs-human
         status = first_line(d / "build.md")
         require(status == "STATUS: BLOCKED", f"build.md starts with {status!r}, not STATUS: BLOCKED")
         escalate(job, "The builder is blocked:\n\n" + (section(d / "build.md", "Blocked") or "(no Blocked section)"))
+
+    elif old == "prose" and stage == "gate":
+        status = first_line(d / "prose.md")
+        require(status == "STATUS: DONE", f"prose.md starts with {status!r}, not STATUS: DONE")
+        require(not git(job, "status", "--porcelain").stdout.strip(), "the worktree has uncommitted changes")
+        git(job, "fetch", "origin", job["branch"], check=False)
+        head = git(job, "rev-parse", "HEAD").stdout.strip()
+        res = git(job, "rev-parse", f"origin/{job['branch']}", check=False)
+        remote = res.stdout.strip() if res.returncode == 0 else ""
+        require(head == remote, f"{job['branch']} isn't pushed: local {head[:7]}, origin {remote[:7] or 'missing'}")
+        paths = changed_paths(job, f"{job['prose']['head']}..HEAD")
+        outside = [p for p in paths if p not in matching(paths, CONFIG.get("public_prose_paths", []))]
+        require(not outside, f"the prose-writer's commits change files outside public_prose_paths: {', '.join(outside)}")
+
+    elif old == "prose":  # → needs-human
+        status = first_line(d / "prose.md")
+        require(status == "STATUS: BLOCKED", f"prose.md starts with {status!r}, not STATUS: BLOCKED")
+        escalate(job, "The prose-writer is blocked:\n\n" + (section(d / "prose.md", "Blocked") or "(no Blocked section)"))
 
     elif old == "gate":
         checks = round_dir(job) / "checks.md"
@@ -576,14 +644,16 @@ def advance(job, stage, why=None):
             hits = path_matches(job)
             require(not hits, f"protected_paths or escalate_paths match {', '.join(hits)}: the owner decides, use needs-human")
 
-    elif old == "approved" and stage == "gate":
+    elif old == "approved" and stage in {"gate", "prose"}:
         require((job.get("small_conflict") or {}).get("checked") == git(job, "rev-parse", "HEAD").stdout.strip(),
-                "only `job resolve-check` moves an approved job to the gate")
+                f"only `job resolve-check` moves an approved job to {stage}")
         (d / "decision.md").rename(d / f"decision-{job['round']}.md")  # the approver writes a new one
         job["small_conflict"].pop("checked")
         job["round_limit"] = job["round"] + CONFIG["max_rounds"]
         next_round(job)
         label("issue", job["issue"], remove=LABELS["approved"])
+        if stage == "prose":
+            start_prose(job, matching(job["small_conflict"]["files"], CONFIG.get("public_prose_paths", [])))
 
     elif old in {"needs-human", "approved"}:
         feedback = sorted(d.glob("feedback-*.md"))
@@ -622,6 +692,167 @@ def slugify(title):
     return "-".join(words) or "issue"
 
 
+BRAIN_TIMEOUT = 30
+
+
+def brain_warn(text):
+    print(f"warn brain: {text}", file=sys.stderr)
+
+
+def brain_root():
+    """The configured brain directory, or None when no brain is set. Raises Refused when it is set but unreadable."""
+    block = CONFIG.get("brain")
+    if not isinstance(block, dict) or block.get("path") is None:
+        return None
+    path = block["path"]
+    if not isinstance(path, str) or not path.startswith("~/"):
+        raise Refused("brain.path must be a string starting with ~/")
+    root = Path.home() / path[2:]
+    if not root.is_dir():
+        raise Refused(f"the brain {root} is not a directory")
+    try:
+        top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True,
+                             text=True, timeout=BRAIN_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        raise Refused(f"git could not read the brain {root}")
+    if top.returncode != 0 or Path(top.stdout.strip()).resolve() != root.resolve():
+        raise Refused(f"the brain {root} is not the root of a git checkout")
+    return root
+
+
+def brain_commit(root):
+    try:
+        head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True,
+                              timeout=BRAIN_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        raise Refused(f"git could not read the commit of the brain {root}")
+    if head.returncode != 0 or not head.stdout.strip():
+        raise Refused(f"git could not read the commit of the brain {root}")
+    return head.stdout.strip()
+
+
+def brain_file_problem(root, rel):
+    """Why `rel` (relative to the brain) may not be recorded, or None: a symlink anywhere on the way, a path
+    that resolves outside the brain, or not a regular file."""
+    parts = Path(rel).parts
+    if ".." in parts or Path(rel).is_absolute():
+        return "is outside the brain"
+    path = root
+    for part in parts:
+        path = path / part
+        if path.is_symlink():
+            return "is a symlink"
+    if not path.resolve().is_relative_to(root.resolve()):
+        return "is outside the brain"
+    if not path.is_file():
+        return "is not a regular file"
+    return None
+
+
+def pin_brain():
+    """The brain's pin for a new job: its commit and the rules and index files, or None.
+    A brain that is set but unreadable warns and gives no pin, so a half record never looks complete."""
+    try:
+        root = brain_root()
+        if root is None:
+            return None
+        block = CONFIG["brain"]
+        rules, index = block.get("rules"), block.get("index")
+        if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules) or not isinstance(index, str):
+            raise Refused("brain.rules must be a list of globs and brain.index a string")
+        commit = brain_commit(root)
+    except Refused as e:
+        brain_warn(f"{e}; the job has no brain pin")
+        return None
+    files = []
+    try:
+        for pattern in [*rules, index]:
+            try:
+                matches = sorted(root.glob(pattern))
+            except (NotImplementedError, ValueError):
+                matches = []
+            if not matches:
+                brain_warn(f"nothing in {root} matches {pattern}; skipped")
+            for match in matches:
+                rel = match.relative_to(root).as_posix()
+                problem = brain_file_problem(root, rel)
+                if problem == "is not a regular file" and not match.is_symlink():
+                    continue  # a directory a glob matched
+                if problem:
+                    brain_warn(f"{rel} {problem}; skipped")
+                elif rel not in files:
+                    (root / rel).open("rb").close()  # an unreadable file raises OSError
+                    files.append(rel)
+    except OSError as e:
+        brain_warn(f"{e}; the job has no brain pin")
+        return None
+    return {"commit": commit, "files": files, "added": []}
+
+
+def brain_drift(job):
+    """Warn when the live brain is not at the job's pin or has changes to tracked files."""
+    pin = (job.get("brain") or {}).get("commit")
+    if not pin:
+        return
+    try:
+        root = brain_root()
+        if root is None:
+            return
+        head = brain_commit(root)
+        status = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
+                                capture_output=True, text=True, timeout=BRAIN_TIMEOUT)
+    except (Refused, OSError, subprocess.SubprocessError) as e:
+        brain_warn(f"{e}; could not check the brain against the job's pin")
+        return
+    if head != pin:
+        brain_warn(f"the brain is at {head[:7]}, not the job's pin {pin[:7]}; agents read the live brain")
+    if status.returncode == 0 and status.stdout.strip():
+        brain_warn("the brain has uncommitted changes to tracked files; agents read the live brain")
+
+
+def segments_match(rel, pattern):
+    """fnmatch each path segment, so `*` never crosses a `/`."""
+    a, b = rel.split("/"), pattern.split("/")
+    return len(a) == len(b) and all(fnmatch.fnmatchcase(x, y) for x, y in zip(a, b))
+
+
+def cmd_brain_add(job, path):
+    try:
+        root = brain_root()
+    except Refused as e:
+        die(f"{e}; nothing recorded")
+    if root is None:
+        die("no brain is set (brain.path in config.json is missing or null)")
+    block = CONFIG["brain"]
+    context, limit = block.get("context"), block.get("max_context")
+    if not isinstance(context, list) or not all(isinstance(c, str) for c in context) or type(limit) is not int:
+        die("brain.context must be a list of globs and brain.max_context an integer")
+    p = Path(path)
+    if p.is_absolute():
+        for base in (root, root.resolve()):
+            if p.is_relative_to(base):
+                p = p.relative_to(base)
+                break
+        else:
+            die(f"{path} is outside the brain")
+    rel = p.as_posix()
+    problem = brain_file_problem(root, rel)
+    if problem:
+        die(f"{path} {problem}; nothing recorded")
+    if not any(segments_match(rel, c) for c in context):
+        die(f"{rel} matches no brain.context glob; nothing recorded")
+    pin = job.get("brain")
+    if not isinstance(pin, dict) or not isinstance(pin.get("commit"), str) or not isinstance(pin.get("added"), list):
+        die(f"job {job['id']} has no brain pin in job.json; nothing recorded")
+    added = pin["added"]
+    if rel not in added:
+        if len(added) >= limit:
+            die(f"{rel} would make {len(added) + 1} added files, over brain.max_context ({limit}); nothing recorded")
+        added.append(rel)
+        save(job)
+    print(f"{job['id']}: added {rel} at {pin['commit'][:12]}")
+
+
 def cmd_create(number):
     existing = [j for j in all_jobs() if j["issue"] == int(number)]
     if existing:
@@ -648,6 +879,9 @@ def cmd_create(number):
         "intake": None, "agents": None, "gate": None, "reviews": {},
         "cost_usd": 0.0, "started": now(), "ended": None,
     }
+    pin = pin_brain()
+    if pin:
+        job["brain"] = pin
     write_issue_md(job)
     save(job)
     print(job_id)
@@ -1052,6 +1286,11 @@ def cmd_resolve_check(job):
     require(remote == sc["head"], f"{job['branch']} on origin ({remote[:7]}) isn't the head the conflict was found at ({sc['head'][:7]})")
     merge = git(job, "rev-parse", "HEAD").stdout.strip()
     sc["checked"] = merge
+    if matching(sc["files"], CONFIG.get("public_prose_paths", [])):
+        sc["merge"] = merge
+        save(advance(sync(job), "prose"))
+        print(f"{job['id']}: merge {merge[:7]} fixes public prose; the job is in prose and the prose-writer runs next")
+        return
     save(advance(sync(job), "gate"))
     passed = run([sys.executable, str(BIN / "gate"), job["id"]], check=False).returncode == 0
     job = sync(job)
@@ -1124,8 +1363,12 @@ def main(argv):
             cmd_queue()
         elif cmd == "create" and len(args) == 1 and args[0].isdigit():
             cmd_create(args[0])
+        elif cmd == "brain-add" and len(args) == 2:
+            cmd_brain_add(resolve(args[0]), args[1])
         elif cmd == "advance" and len(args) == 2:
-            job = advance(sync(resolve(args[0])), args[1])
+            job = sync(resolve(args[0]))
+            brain_drift(job)
+            job = advance(job, args[1])
             save(sync(job))
             print(f"{job['id']}: {job['stage']} (round {job['round']})")
         elif cmd == "feedback" and len(args) == 1:

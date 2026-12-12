@@ -21,10 +21,11 @@
     "builder": "sonnet",
     "approver": "opus",
     "planning-epic": "opus",
-    "add-step": "opus"
+    "add-step": "opus",
+    "prose-writer": "sonnet"
   },
   "pr_tour": {
-    "when_files_over": 5,
+    "when_files_over": 9,
     "model": "sonnet"
   },
   "routing": {
@@ -110,5 +111,23 @@
       "cache_read": 0.01
     }
   },
-  "prices_checked": "2026-12-05"
+  "prices_checked": "2026-12-05",
+  "brain": {
+    "path": "~/brain",
+    "rules": [
+      "taste.md",
+      "guidelines/*.md"
+    ],
+    "index": "index.md",
+    "context": [
+      "notes/*.md",
+      "sources/*.md",
+      "decisions/*.md",
+      "projects/*.md"
+    ],
+    "max_context": 5,
+    "leak_words": 12,
+    "leak_allow": []
+  },
+  "public_prose_paths": ["README.md", "docs/threat-model.md", "docs/before-after.md", "docs/adr/*.md"]
 }

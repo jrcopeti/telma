@@ -1,16 +1,9 @@
 # Telma
 
 Telma, a Hermes agent on a VPS that keeps its owner's second brain. She shares the host
-with ticket-bay-bot (jrcopeti/ticket-bay-bot) and nothing else; the repos are split along the same
+with ticket-bay-bot (jrcopeti/ticket-bay-bot); the repos are split along the same
 trust boundary as the agents.
 
-- **Start here:** `docs/rename/PLAN.md` (closing), `docs/showcase/PLAN.md` and `docs/evals/PLAN.md`
-  (eval-v1 done; how to run the eval), `docs/deploy/PLAN.md` (the drift check and deploy script),
-  `docs/setup/PLAN.md` (`setup/SETUP.md`, for users' own Telma),
-  each with the `DEVLOG.md` beside it. Keep them current.
-  `docs/hardening/` is closed (steps 0 to 16 done; `SOUL.md` live 2026-11-27, deployed without its eval);
-  change its PLAN only for a rename or a fixed link.
-  Finished work: `docs/repo-split/`.
 - **Running agents:** ask the owner before resuming, triggering (`hermes cron run`) or switching on
   any job, every time. After an interrupted command, check what partly ran before saying nothing
   ran: remote commands keep running.
@@ -28,11 +21,15 @@ trust boundary as the agents.
   The running source on the VPS wins when they differ.
 - **Hook setup, once per clone:** `git config core.hooksPath .githooks`. The pre-commit hook runs
   gitleaks on staged changes; CI runs it on the full history.
-- **Host scripts need the 3.12 venv:** `vps/deploy.py`, `vps/check-drift.py` and `evals/run.py` import
-  PyYAML, and production runs Python 3.12, so put `~/.venvs/telma-checks/bin` first on `PATH`
-  (`factory/checks.sh` does it for the gate; it says how to recreate the venv). Without it they fail
-  with `No module named 'yaml'`. Optional: direnv with `PATH_add "$HOME/.venvs/telma-checks/bin"` in a
-  local `.envrc` (add it to `.git/info/exclude`; it names a path on your machine) does it for you in the repo.
+- **Host scripts and the gate:** Python 3.12 (production's version), standard library and bash, no
+  build step. `vps/deploy.py`, `vps/check-drift.py` and `evals/run.py` import PyYAML, so put
+  `~/.venvs/telma-checks/bin` first on `PATH`; without it they fail with `No module named 'yaml'`.
+  The gate (`factory/checks.sh`) runs on the owner's macOS machine and does that itself; it needs
+  Homebrew `coreutils` (the tests call `timeout`) and `python@3.12`, and says how to recreate the
+  venv. A full run takes about 7 minutes. The test that makes a non-UTF-8 file name is skipped on
+  macOS and runs in CI. Optional: direnv with `PATH_add "$HOME/.venvs/telma-checks/bin"` in a local
+  `.envrc` (add it to `.git/info/exclude`; it names a path on your machine) does the `PATH` for you
+  in the repo.
 - **No secrets or personal data:** no keys, webhook URLs, inbox address, Discord IDs, IP addresses,
   private repo names.
 - **Brain inbox:** recent Telma decisions not yet triaged are in `~/brain/inbox/`.

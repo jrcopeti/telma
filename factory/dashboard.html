@@ -314,14 +314,14 @@ const POLL_MS = 2000
 const COLUMNS = [
   { label: 'Intake', who: 'intake', stages: ['intake', 'needs-info'] },
   { label: 'Spec', who: 'spec-writer', stages: ['spec'] },
-  { label: 'Build', who: 'builder · gate', stages: ['build', 'gate'] },
+  { label: 'Build', who: 'builder · prose-writer · gate', stages: ['build', 'prose', 'gate'] },
   { label: 'Review', who: 'routed reviewers', stages: ['review'] },
   { label: 'Approve', who: 'approver', stages: ['approve'] },
   { label: 'Owner', who: 'you merge or give feedback', stages: ['approved', 'needs-human'], cls: 'human' },
   { label: 'Done', who: 'merged · rejected', stages: ['merged', 'rejected'], cls: 'merged-col' },
 ]
 const STAGES = new Set(COLUMNS.flatMap((c) => c.stages))
-const LIVE = new Set(['intake', 'spec', 'build', 'gate', 'review', 'approve'])
+const LIVE = new Set(['intake', 'spec', 'build', 'prose', 'gate', 'review', 'approve'])
 const SHORT = { code: 'code', adversarial: 'adv', ux: 'ux', ui: 'ui', security: 'sec' }
 
 const $ = (id) => document.getElementById(id)
@@ -401,6 +401,12 @@ function links(job) {
   return out.join('')
 }
 
+function brainLine(brain) {
+  const paths = [...(brain.files || []), ...(brain.added || [])]
+  const n = paths.length
+  return `<div class="meta" title="${esc(paths.join('\n'))}"><span>brain @ ${esc(brain.commit.slice(0, 7))}, ${n === 1 ? '1 file used' : `${n} files used`}</span></div>`
+}
+
 function card(job, rounds) {
   const live = LIVE.has(job.stage)
   const human = job.stage === 'needs-human' || job.stage === 'approved'
@@ -416,6 +422,7 @@ function card(job, rounds) {
     `<span>$${Number(job.cost_usd).toFixed(2)}</span>`,
     `<span>${elapsed(job)}</span>`,
   ].join('')
+  const brain = job.brain?.commit ? brainLine(job.brain) : ''
   return `
     <article class="card ${live ? 'live' : ''} ${human ? 'human' : ''} ${done ? 'done' : ''} ${job.stage}"
              data-job="${esc(job.id)}" tabindex="0">
@@ -428,6 +435,7 @@ function card(job, rounds) {
       <div class="links">${links(job)}</div>
       ${rounds.length ? `<div class="rounds">${rounds.join('')}</div>` : ''}
       <div class="meta">${meta}</div>
+      ${brain}
       ${human ? `<div class="hint">${job.pr ? `merge PR #${job.pr} on GitHub<br>` : ''}or give feedback: /factory &lt;anything&gt;</div>` : ''}
     </article>`
 }
@@ -524,7 +532,7 @@ async function listFiles(dir) {
   return out
 }
 
-const ORDER = ['issue.md', 'intake.md', 'spec.md', 'build.md', 'decision.md', 'rejection.md']
+const ORDER = ['issue.md', 'intake.md', 'spec.md', 'build.md', 'prose.md', 'decision.md', 'rejection.md']
 const ROUND_ORDER = ['checks', 'review-code', 'review-adversarial', 'review-security', 'review-ux', 'review-ui']
 
 function fileRank(path) {

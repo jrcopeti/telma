@@ -22,6 +22,12 @@ jobs:
       - name: Test the brain check
         run: python3 -m unittest setup/test_check_brain.py
 
+      # Step 7's tests (#137). The guard keeps this green until that step merges; then drop it.
+      - name: Test Verify
+        run: |
+          if [ -f setup/test_verify.py ]; then python3 -m unittest setup/test_verify.py
+          else echo "setup/test_verify.py is not there yet, skipped"; fi
+
   brain-template:
     runs-on: ubuntu-24.04
     steps:

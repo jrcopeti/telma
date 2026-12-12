@@ -400,3 +400,14 @@
   agents find it first. `docs/deploy/PLAN.md` gets one rule: each release adds its section.
 - Order (review fix): `v1.0.0` is cut after 8c and 9 and before the acceptance run (11), which installs from
   it; a later release serves step 11's `--update` check. Step 12 is an owner step and is never labelled `factory`.
+
+## 2026-12-12: Verify's tests in the gate and in CI
+
+- Added `setup/test_verify.py` to `factory/checks.sh` and to the `unit-tests` job of `check-brain.yml`,
+  before step 7 (#137) is built, so the factory's gate and CI run them from its first branch. Both are
+  protected paths, so the owner made the change.
+- Each line is guarded (`[ ! -f setup/test_verify.py ] || ...`) because the file doesn't exist yet and a plain
+  line would fail every branch until step 7 merges. Each guard prints a "skipped" line, so a renamed or
+  moved file shows. Drop both guards in a follow-up once step 7 has merged.
+- The `unit-tests` job installs no PyYAML. If step 7's tests import `yaml`, step 7 adds the install to that job
+  (a protected path, so the owner does it) or the tests avoid the import.

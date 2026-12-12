@@ -113,7 +113,7 @@
   },
   "prices_checked": "2026-12-05",
   "brain": {
-    "path": null,
+    "path": "~/brain",
     "rules": [
       "taste.md",
       "guidelines/*.md"

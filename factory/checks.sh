@@ -25,6 +25,8 @@ python3 -c 'import yaml' 2>/dev/null || need "PyYAML is needed: make the venv na
 
 python3 -m unittest vps/test_sync_brain.py
 python3 -m unittest setup/test_check_brain.py
+# Step 7's tests (#137). The guard keeps the gate green until that step merges; then drop it.
+[ ! -f setup/test_verify.py ] || python3 -m unittest setup/test_verify.py
 bash vps/test-memory-diff.sh
 bash vps/test-triage-gate.sh
 bash vps/test-exfil-tripwire.sh

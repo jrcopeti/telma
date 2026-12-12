@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Deploy the named files from this repo to Telma's host, then re-check every line.
 
-Run from the local machine, on main as pushed: python3 vps/deploy.py [--eval-run <results .jsonl> | --skip-eval] <repo path>...
+Run from the local machine, on main as pushed, or a release on origin/main: python3 vps/deploy.py [--eval-run <results .jsonl> | --skip-eval] <repo path>...
 (or --deployed alone, below).
 Paths are deploy.manifest's repo paths. Only `exact` and `redacted` lines are copied; for config,
 jobs and skills it prints how they change instead. It shows each file's diff and takes a yes per
@@ -79,6 +79,7 @@ def remote(request):
 LOG_DIR = f"/var/lib/telma/{drift.USER}"
 TAG_NAME = re.compile(r"deploy/[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+")
 SHA40 = re.compile(r"[0-9a-f]{40}")
+RELEASE_TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
 
 
 def local():
@@ -202,14 +203,20 @@ def restore_refs():
 
 
 def preflight():
-    """main as pushed, nothing uncommitted under vps/ (the check reads the checkout). Returns the commit."""
-    # a local record never meets origin's tags: no tag is followed in with main
-    if git("fetch", "-q", *(["--no-tags"] if local() else []), "origin", "main", check=False).returncode:
-        raise Stop("git fetch origin main failed: the deploy needs main as pushed")
+    """main as pushed, or a release on origin/main (HEAD at a `vX.Y.Z` tag that origin/main has); nothing
+    uncommitted under vps/ (the check reads the checkout). Returns the commit."""
+    # only the v* tags come in, and only for an origin record: a local one never meets origin's tags and reads the v* tags already here
+    tags = [] if local() else ["refs/tags/v*:refs/tags/v*"]  # not forced: a local tag is never moved
+    if git("fetch", "-q", "--no-tags", "origin", "main", *tags, check=False).returncode:
+        raise Stop("git fetch origin main failed: the deploy needs main as pushed, or a release on origin/main")
     head = git("rev-parse", "HEAD").stdout.decode().strip()
     main = git("rev-parse", "refs/remotes/origin/main").stdout.decode().strip()
     if head != main:
-        raise Stop(f"HEAD is {head[:7]}, origin/main is {main[:7]}: deploy main as pushed")
+        names = git("tag", "--points-at", "HEAD").stdout.decode().splitlines()
+        released = any(RELEASE_TAG.fullmatch(n) for n in names) and \
+            git("merge-base", "--is-ancestor", head, "refs/remotes/origin/main", check=False).returncode == 0
+        if not released:
+            raise Stop(f"HEAD is {head[:7]}, origin/main is {main[:7]}: the deploy needs main as pushed, or a release on origin/main")
     dirty = git("status", "--porcelain", "--untracked-files=all", "--", "vps").stdout.decode().strip()
     if dirty:
         raise Stop(f"uncommitted changes under vps/, which the check reads:\n{dirty}")
@@ -615,7 +622,7 @@ def finish(rows, deployed, head, backup, summary, code, skipped_eval=None):
 
 
 def deployed_now():
-    """--deployed: re-check now, and with a yes move `deployed` to HEAD (main as pushed) if it is in sync."""
+    """--deployed: re-check now, and with a yes move `deployed` to HEAD (main as pushed, or a release on origin/main) if it is in sync."""
     drift.refuse_foreign_home(drift.read_manifest())
     head = preflight()
     restore_refs()

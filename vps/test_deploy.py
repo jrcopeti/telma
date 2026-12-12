@@ -307,12 +307,65 @@ class Deploy(unittest.TestCase):
         self.f.write_repo({"vps/a.sh": "echo a2\n"})
         self.f.commit()  # not pushed
         self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 2, self.f.out)
-        self.assertIn("deploy main as pushed", self.f.out)
+        self.assertIn("main as pushed, or a release on origin/main", self.f.out)
         self.f.push()
         self.f.write_repo({"vps/a.sh": "echo a3\n"})  # uncommitted
         self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 2, self.f.out)
         self.assertIn("uncommitted changes", self.f.out)
         self.assertEqual(self.f.host_text("/h/a.sh"), "echo a\n")
+
+    def release_behind_main(self, tag="v1.0.0", *extra):
+        """a2 is pushed, tagged, and main moves on to a3; HEAD is left detached at the tag."""
+        self.f.change({"vps/a.sh": "echo a2\n"})
+        self.f.git("tag", *extra, tag)
+        self.f.git("push", "-q", "origin", tag)
+        self.f.change({"vps/a.sh": "echo a3\n"})
+        self.f.git("checkout", "-q", "--detach", tag)
+
+    def refused(self):
+        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 2, self.f.out)
+        self.assertIn("main as pushed, or a release on origin/main", self.f.out)
+        self.assertEqual(self.f.host_text("/h/a.sh"), "echo a\n")
+
+    def test_a_release_on_origin_main_is_deployed(self):
+        self.release_behind_main("v1.2.3", "-a", "-m", "r")
+        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
+        self.assertEqual(self.f.host_text("/h/a.sh"), "echo a2\n")
+
+    def test_a_lightweight_release_tag_is_deployed(self):
+        self.release_behind_main("v1.2.3")
+        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
+        self.assertEqual(self.f.host_text("/h/a.sh"), "echo a2\n")
+
+    def test_a_release_off_origin_main_is_refused(self):
+        self.f.git("checkout", "-q", "--detach")
+        self.f.write_repo({"vps/a.sh": "echo side\n"})
+        self.f.commit()
+        self.f.git("tag", "-a", "-m", "r", "v1.0.0")
+        self.refused()
+        self.f.git("push", "-q", "origin", "v1.0.0")  # on origin as a tag, not on its main
+        self.refused()
+
+    def test_a_tag_that_is_not_a_release_does_not_make_one(self):
+        self.f.change({"vps/a.sh": "echo a2\n"})
+        self.f.change({"vps/a.sh": "echo a3\n"})
+        self.f.git("checkout", "-q", "--detach", "HEAD~1")
+        for name in ("release/x", "v1.0", "v1.1.0-rc.1", "V1.0.0", "v1.0.0.1", "v1.0.0x", "+v1.0.0", "v1.0.0 "):
+            with self.subTest(name):
+                if subprocess.run(["git", "tag", "-a", "-m", "r", name], cwd=self.f.repo,
+                                  capture_output=True).returncode:
+                    continue  # git refuses the name
+                self.refused()
+                self.f.git("tag", "-d", name)
+
+    def test_deployed_alone_accepts_a_release_and_never_moves_back(self):
+        self.release_behind_main("v1.0.0", "-a", "-m", "r")
+        self.f.git("tag", "-f", "deployed", "main")  # ahead of the release
+        self.f.git("push", "-q", "-f", "origin", "deployed")
+        before = self.f.lg("rev-parse", "deployed^{commit}")
+        self.assertIn(self.f.deploy("--deployed", answers="y\n"), (0, 1), self.f.out)
+        self.assertNotIn("HEAD is", self.f.out)
+        self.assertEqual(self.f.lg("rev-parse", "deployed^{commit}"), before)
 
     def test_a_path_not_in_the_manifest_stops(self):
         self.assertEqual(self.f.deploy("vps/nope.sh"), 2, self.f.out)
@@ -438,7 +491,7 @@ class Deploy(unittest.TestCase):
         self.f.write_repo({"vps/a.sh": "echo a2\n"})
         self.f.commit()  # not pushed
         self.assertEqual(self.f.deploy("--deployed", answers="y\n"), 2, self.f.out)
-        self.assertIn("deploy main as pushed", self.f.out)
+        self.assertIn("main as pushed, or a release on origin/main", self.f.out)
 
     def test_paths_or_deployed_not_both_not_neither(self):
         self.assertEqual(self.f.deploy("--deployed", "vps/a.sh"), 2, self.f.out)

@@ -142,6 +142,16 @@ class Local(Base):
         self.assertEqual(self.f.deploy("vps/a.sh", answers="n\n"), 2, self.f.out)
         self.assertEqual(self.f.lg("tag", "-l", "release/*"), "")
 
+    def test_a_local_record_reads_a_v_tag_already_here_and_fetches_none(self):
+        self.f.change({"vps/a.sh": "echo a2\n"})
+        self.origin("tag", "-a", "v9.9.9", "main", "-m", "r")
+        self.f.git("tag", "-a", "v1.0.0", "-m", "r")  # the user's own, fetched by hand
+        self.f.change({"vps/a.sh": "echo a3\n"})
+        self.f.git("checkout", "-q", "--detach", "v1.0.0")
+        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\nn\nn\n"), 0, self.f.out)
+        self.assertEqual(self.f.host_text("/h/a.sh"), "echo a2\n")
+        self.assertEqual(self.f.lg("tag", "-l", "v*"), "v1.0.0")
+
     def test_a_declined_tag_is_left_out_of_the_restore(self):
         self.assertEqual(self.deploy_a("y\nn\ny\n"), 0, self.f.out)
         self.assertEqual(self.refs("refs/telma/deploy/*"), [])

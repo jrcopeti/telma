@@ -26,7 +26,7 @@ writes the check's summary into its results.
   on commits reachable from `origin/main` ([setup plan](../setup/PLAN.md), step 2b; the README's
   "Where the record lives" has the detail).
 - **`deploy.py` copies only the paths it is given,** after a diff and a yes per file, to a backup,
-  atomically, and only when no job of hers is running. It deploys only `main` as pushed.
+  atomically, and only when no job of hers is running. It deploys only `main` as pushed, or a release on `origin/main` (see Cutting a release).
 - **A job that starts between that check and the swap is accepted.** Closing the window would mean
   holding Hermes's scheduler lock, which is an internal (owner, 2026-11-24).
 - **`SOUL.md`, the skills, the model and the fallback order need `--eval-run` first,** as
@@ -43,6 +43,23 @@ writes the check's summary into its results.
   shows only when the check runs.
 - **The eval does not block on drift.** It saves the check's output as `<run>.drift.txt`.
 - **`hermes hooks doctor` runs on demand,** and each run posts one test alert to `#alerts`.
+
+## Cutting a release
+
+The owner cuts a release by hand; no agent does. `deploy.py` accepts HEAD at a release tag on `origin/main`
+as well as `main` as pushed, so a release can be deployed after `main` has moved on.
+
+- **The tag** is annotated and named `vX.Y.Z` ([semver](https://semver.org)), on a commit that is
+  `deployed` and on `origin/main`. Anything else (`v1.0`, `v1.1.0-rc.1`, `release/x`) is not a release.
+  `deploy.py` checks the name and that `origin/main` has the commit; it does not check that the tag is
+  annotated or that the commit is `deployed`.
+- **The number** follows the rules in the [setup plan's Decisions](../setup/PLAN.md) ("What each number
+  means"): major when the user must do something beyond `--update`, minor for new behaviour or changed files
+  `--update` applies, patch for fixes and docs that change no live file.
+- **The tag message** says in plain words what changed, what the user will notice, whether the eval ran or
+  the owner skipped it, and why that number.
+- **Pre-releases** are never offered to users.
+- **A pushed tag is never moved or deleted.** A mistake gets a new patch release.
 
 ## Steps
 

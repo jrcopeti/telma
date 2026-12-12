@@ -166,8 +166,8 @@ how many installs it compared. The manifest's host paths say `{{HOME}}` and foll
    model or fallback order, or the Hermes version, the eval comes first (see `docs/evals/PLAN.md` and
    `AGENTS.md`).
 2. In a normal terminal tab, not an agent's shell: `cd` to the repo, then `git checkout main` and
-   `git pull --ff-only`. The deploy refuses to run unless your checkout is `origin/main`, with nothing
-   uncommitted under `vps/`.
+   `git pull --ff-only`. The deploy refuses to run unless your checkout is `origin/main` or a release tag
+   (`vX.Y.Z`) on `origin/main`, with nothing uncommitted under `vps/`.
 3. Run `python3 vps/check-drift.py` and confirm the files you mean to ship read "repo ahead".
 4. Run `python3 vps/deploy.py <repo path>...`, naming each file, for example
    `python3 vps/deploy.py vps/sync-brain.py`. It never deploys "everything that is ahead". It

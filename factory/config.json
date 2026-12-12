@@ -25,7 +25,7 @@
     "prose-writer": "sonnet"
   },
   "pr_tour": {
-    "when_files_over": 5,
+    "when_files_over": 9,
     "model": "sonnet"
   },
   "routing": {

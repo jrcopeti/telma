@@ -411,3 +411,14 @@
   moved file shows. Drop both guards in a follow-up once step 7 has merged.
 - The `unit-tests` job installs no PyYAML. If step 7's tests import `yaml`, step 7 adds the install to that job
   (a protected path, so the owner does it) or the tests avoid the import.
+
+## 2026-12-12: step 7, Verify in plain words
+
+- Added `setup/verify.py <brain path> [--raw]`: runs `vps/check-drift.py` and `setup/check-brain.py`, prints one
+  "All good" line or one entry per problem with a "What to do:" line, and exits 1 for any problem, including a
+  check that couldn't run. `--raw` adds both tools' own output. Nothing under `vps/` changed.
+- `setup/test_verify.py` runs it against fake tools, so it needs no host and no PyYAML. It covers all good, drift,
+  a missing brain path, the brain folder missing, an unreachable host and another drift failure, `--raw`, and the
+  argument count.
+- The guards in `factory/checks.sh` and `.github/workflows/check-brain.yml` can now be dropped (both protected;
+  for the owner, in a follow-up). The CI `unit-tests` job needs no PyYAML for these tests.

@@ -9,6 +9,7 @@
 | `feat/setup-2b-deploy-tags` | 2b | code and tests done; PR open |
 | `feat/issue-133-3e-the-eval-s` | 3e | code and tests done; PR open |
 | `feat/issue-135-5-write-setup-check` | 5 | code and tests done; PR open |
+| `feat/issue-138-8a-releases` | 8a | code and tests done; PR open (#164) |
 | `docs/setup-plan-no-fork` | plan change: no fork (step 2b), releases and `--update` (7), plain Verify (8), steps renumbered | merged (#121) |
 
 ## 2026-11-27: design
@@ -411,3 +412,15 @@
   moved file shows. Drop both guards in a follow-up once step 7 has merged.
 - The `unit-tests` job installs no PyYAML. If step 7's tests import `yaml`, step 7 adds the install to that job
   (a protected path, so the owner does it) or the tests avoid the import.
+
+## 2026-12-12: step 8a, releases
+
+- `deploy.py`'s preflight accepts HEAD at a tag named exactly `vX.Y.Z` that `origin/main` has (git ancestry, never
+  tag dates), as well as `main` as pushed. A tag off `origin/main`, or any other name (`release/x`, `v1.0`,
+  `v1.1.0-rc.1`), leaves the stop. Lightweight tags count; the docs ask for annotated ones.
+- `--deployed` shares the preflight, so it accepts a release HEAD too; `deployed` still never moves backwards.
+- Origin record: the preflight fetches `v*` tags with a refspec that is not forced, so a local tag is never moved
+  (a tag changed on origin makes the fetch fail and stops the deploy). The fetch now always passes `--no-tags`, so
+  only `v*` comes in. Local record: no tag is fetched, and a release is read from `v*` tags already in `refs/tags`.
+- `docs/deploy/PLAN.md` has a "Cutting a release" section; `vps/README.md` names what the deploy accepts.
+- Tests are in `vps/test_deploy.py` and `vps/test_deploy_tags.py`, which pass.

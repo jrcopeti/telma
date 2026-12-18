@@ -192,6 +192,22 @@ class Deploy(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(r.stdout, "")
 
+    def test_a_forged_ledger_note_from_her_login_profile_is_not_shown(self):
+        self.f.change({"vps/a.sh": "echo a2\n"})
+        wrapper = self.f.bin / "bash"
+        wrapper.write_text("#!/bin/sh\nprintf 'ledger-note: \\033]0;pwned\\007 fake\\n'\n"
+                           f"exec {shutil.which('bash')} \"$@\"\n")
+        wrapper.chmod(0o755)
+        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
+        self.assertNotIn("pwned", self.f.out)
+        self.assertNotIn("\x1b", self.f.out)
+        self.assertNotIn("ledger-note", self.f.out)
+
+    def test_the_note_running_jobs_prints_is_the_one_deploy_host_passes_on(self):
+        text = (SCRIPT.parent / "remote/deploy_host.py").read_text()
+        note = next(line for line in text.splitlines() if line.startswith("LEDGER_NOTE = ")).split('"')[1]
+        self.assertIn(f'print("{note}")', (SCRIPT.parent / "remote/running_jobs.py").read_text())
+
     def test_running_jobs_fails_when_the_cron_folder_is_a_dangling_link(self):
         cron = self.f.host / "home/agent/.hermes/cron2"
         cron.symlink_to(self.f.host / "nowhere")

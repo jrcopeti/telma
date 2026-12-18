@@ -178,7 +178,8 @@ def keep(stamp_fd, p, data, s):
     made.append((folder, os.path.basename(p)))
 
 
-notes = []  # what the host side noticed and the owner should see: "ledger-note: ..." lines
+LEDGER_NOTE = "ledger-note: no ledger yet (no job has run on this host), so no job is running"  # as running_jobs.py prints it
+notes = []  # what the host side noticed and the owner should see
 
 
 def running_jobs():
@@ -187,7 +188,9 @@ def running_jobs():
     r = subprocess.run(req["as_agent"] + ["python3 -I - " + shlex.quote(R + req["ledger"])],
                        input=req["running_code"], capture_output=True, text=True)
     lines = r.stdout.strip().splitlines()
-    notes.extend(line for line in lines[:-1] if line.startswith("ledger-note:"))
+    # only the script's own words, right before its JSON line: her login profile prints before the script,
+    # so it can't put a line there, and any other text (or a control code) is never passed on
+    notes.extend(lines[-2:-1] if lines[-2:-1] == [LEDGER_NOTE] else [])
     try:
         if r.returncode:
             raise ValueError

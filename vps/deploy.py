@@ -444,7 +444,7 @@ def deploy(args):
         return 3
     print(f"\ncopied {len(deployed)} file(s); the old ones are in {backup}/ on the host")
     for line in r.stderr.splitlines():
-        if line.startswith("ledger-note:"):
+        if line.startswith("ledger-note:") and line.isprintable():
             print(line)
     print()
     skipped = args.skip_eval and any(Path(r["repo"]).name in EVAL_GATED for r in deployed)

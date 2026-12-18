@@ -9,14 +9,15 @@ import sqlite3
 import sys
 
 try:
-    os.stat(sys.argv[1])
+    os.lstat(sys.argv[1])  # lstat: a dangling symlink is not "no ledger yet"
 except FileNotFoundError:
     hermes_home = os.path.dirname(os.path.dirname(sys.argv[1]))
     if not os.path.isdir(hermes_home):
         sys.exit(f"{sys.argv[1]}: no such file, and {hermes_home} does not exist either")
-    print("no ledger yet (no job has run on this host): assuming no running jobs")
     print("[]")
     sys.exit(0)
+except OSError as e:
+    sys.exit(f"{sys.argv[1]}: {e}")
 db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
 rows = db.execute("SELECT job_id FROM executions WHERE status IN ('claimed', 'running')")
 print(json.dumps([job_id for (job_id,) in rows]))

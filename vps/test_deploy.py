@@ -179,10 +179,16 @@ class Deploy(unittest.TestCase):
         return subprocess.run([sys.executable, "-I", "-", str(ledger)], capture_output=True, text=True,
                               input=(SCRIPT.parent / "remote/running_jobs.py").read_text())
 
-    def test_running_jobs_says_when_it_assumes_there_is_no_ledger_yet(self):
+    def test_running_jobs_reads_a_missing_ledger_as_none_running(self):
         r = self.running_jobs(self.f.host / "home/agent/.hermes/cron/none.db")
         self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "[]"), r.stderr)
-        self.assertIn("assuming no running jobs", r.stdout)
+
+    def test_running_jobs_fails_on_a_dangling_ledger_symlink(self):
+        link = self.f.host / "home/agent/.hermes/cron/dangling.db"
+        link.symlink_to(self.f.host / "nowhere.db")
+        r = self.running_jobs(link)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.stdout, "")
 
     def test_running_jobs_fails_when_the_hermes_home_is_missing_too(self):
         r = self.running_jobs(self.f.host / "elsewhere/.hermes/cron/executions.db")

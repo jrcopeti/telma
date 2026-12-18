@@ -443,8 +443,9 @@ def deploy(args):
               file=sys.stderr)
         return 3
     print(f"\ncopied {len(deployed)} file(s); the old ones are in {backup}/ on the host")
-    if r.stderr.strip():
-        print(r.stderr.strip())
+    for line in r.stderr.splitlines():
+        if line.startswith("ledger-note:"):
+            print(line)
     print()
     skipped = args.skip_eval and any(Path(r["repo"]).name in EVAL_GATED for r in deployed)
     host_log({"event": "deploy", "commit": head, "files": [r["repo"] for r in deployed],

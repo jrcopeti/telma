@@ -174,7 +174,7 @@ class Deploy(unittest.TestCase):
         (self.f.host / EXECUTIONS).unlink()
         self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
         self.assertEqual(self.f.host_text("/h/a.sh"), "echo a2\n")
-        self.assertIn("note: no ledger yet", self.f.out)
+        self.assertIn("ledger-note: no ledger yet", self.f.out)
 
     def running_jobs(self, ledger):
         return subprocess.run([sys.executable, "-I", "-", str(ledger)], capture_output=True, text=True,
@@ -183,7 +183,7 @@ class Deploy(unittest.TestCase):
     def test_running_jobs_reads_a_missing_ledger_as_none_running(self):
         r = self.running_jobs(self.f.host / "home/agent/.hermes/cron/none.db")
         self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "[]"), r.stderr)
-        self.assertTrue(r.stdout.startswith("note: no ledger yet"), r.stdout)
+        self.assertTrue(r.stdout.startswith("ledger-note: no ledger yet"), r.stdout)
 
     def test_running_jobs_fails_on_a_dangling_ledger_symlink(self):
         link = self.f.host / "home/agent/.hermes/cron/dangling.db"
@@ -192,11 +192,26 @@ class Deploy(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(r.stdout, "")
 
-    def test_running_jobs_fails_when_the_hermes_home_is_missing_too(self):
-        r = self.running_jobs(self.f.host / "elsewhere/.hermes/cron/executions.db")
+    def test_running_jobs_fails_when_the_cron_folder_is_a_dangling_link(self):
+        cron = self.f.host / "home/agent/.hermes/cron2"
+        cron.symlink_to(self.f.host / "nowhere")
+        r = self.running_jobs(cron / "executions.db")
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(r.stdout, "")
-        self.assertIn("does not exist either", r.stderr)
+
+    def test_a_note_line_from_her_login_profile_is_not_shown_as_the_ledger_note(self):
+        self.f.change({"vps/a.sh": "echo a2\n"})
+        wrapper = self.f.bin / "bash"
+        wrapper.write_text(f"#!/bin/sh\necho 'note: restart required' >&2\nexec {shutil.which('bash')} \"$@\"\n")
+        wrapper.chmod(0o755)
+        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
+        self.assertNotIn("restart required", self.f.out)
+
+    def test_running_jobs_fails_when_the_cron_folder_is_missing_too(self):
+        r = self.running_jobs(self.f.host / "home/agent/.hermes/nocron/executions.db")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("is not a folder either", r.stderr)
 
     def test_a_new_file_is_created_with_its_owner_and_mode(self):
         (self.f.host / "h/a.sh").unlink()

@@ -175,6 +175,21 @@ class Deploy(unittest.TestCase):
         self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
         self.assertEqual(self.f.host_text("/h/a.sh"), "echo a2\n")
 
+    def running_jobs(self, ledger):
+        return subprocess.run([sys.executable, "-I", "-", str(ledger)], capture_output=True, text=True,
+                              input=(SCRIPT.parent / "remote/running_jobs.py").read_text())
+
+    def test_running_jobs_says_when_it_assumes_there_is_no_ledger_yet(self):
+        r = self.running_jobs(self.f.host / "home/agent/.hermes/cron/none.db")
+        self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "[]"), r.stderr)
+        self.assertIn("assuming no running jobs", r.stdout)
+
+    def test_running_jobs_fails_when_the_hermes_home_is_missing_too(self):
+        r = self.running_jobs(self.f.host / "elsewhere/.hermes/cron/executions.db")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.stdout, "")
+        self.assertIn("does not exist either", r.stderr)
+
     def test_a_new_file_is_created_with_its_owner_and_mode(self):
         (self.f.host / "h/a.sh").unlink()
         self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)

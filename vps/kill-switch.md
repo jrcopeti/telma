@@ -113,8 +113,9 @@ from inside it. Work from your own machine and the provider's panel, in this ord
    changed system programs.
 5. Reinstall and rebuild (see [README.md](README.md)). A fresh install may accept passwords from the
    internet until you change that. Before you put anything on the host, turn password login off and
-   check that SSH reports it as off: `sudo sshd -T | grep -i passwordauthentication` must print
-   `passwordauthentication no`. An error or empty output is not a pass.
+   check that SSH reports it as off: `sudo sshd -T | grep -iE 'passwordauthentication|kbdinteractiveauthentication'`
+   must print `passwordauthentication no` and `kbdinteractiveauthentication no`. An error, empty output
+   or a `yes` is not a pass.
 6. Put the new credentials on the new host only. You paste them there with hidden input, a prompt that
    doesn't echo what you type.
 7. The brain's canary is burned too, even if it never fired: delete it and make a new one, as in step 4.

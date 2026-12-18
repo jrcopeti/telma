@@ -2187,3 +2187,32 @@ With the owner's yes at each step, as `agent` over ssh unless noted:
   hooks ok, and `deployed` moved to the same commit. It takes effect in her next chat.
 - Not measured: the eval's task results for this `SOUL.md`. The last full run (`evals/results/`) is the
   baseline, and a regression would show only in the next run. Hardening is closed.
+
+## 2026-12-18: the kill switch after the provider incident (PR #166)
+
+- **What happened:** on 2026-12-17 the hosting provider said an attacker may have reached a group of customer
+  servers through an access path they had since closed, and that this host was in the elevated-risk group. They
+  had no evidence of data altered, copied or deleted. The owner treated the host as possibly compromised:
+  every credential cut from a browser before touching the server, the old disk copied off in the provider's
+  rescue system, Ubuntu reinstalled, both agents rebuilt. The check of the disk copy found no break-in (every
+  SSH login used the owner's key; only expected users, keys, cron and services); it can't rule out a read of the
+  disk on the provider's side, edits to the logs or changed system programs.
+- **What the runbook lacked:** `vps/kill-switch.md` starts with commands on the host. A provider incident
+  needs the opposite order, off the host first. It also reset the Discord token only if a session showed it was
+  read, left the eval key unlisted (it sits in the eval profile's `.env` on the host) and said the canary was
+  burned only once it had fired.
+- **Changes:** a section "Provider incident: off the host first" (cut credentials from a browser, for Telma and
+  the bot; power off from the panel; copy the disk in the rescue system and read it as text; reinstall; check
+  that SSH password and keyboard-interactive login are both off with `sudo sshd -T` before anything goes on the
+  host; paste new credentials with hidden input; replace the canary), a pointer to it at the top, the Discord
+  token reset every time the host itself looks compromised (the old condition stays for an alert from an agent
+  session on a host the owner trusts), the eval key and webhook URLs in step 2, and the canary burned after any
+  host compromise.
+- **Where the rest went:** GitHub's "Credentials → Key pairs" naming for the bot's App key, the bot's own Discord
+  reset and its host.md corrections are in ticket-bay-bot#55. The `50-cloud-init.conf` trap (a provider image
+  that allows SSH passwords, and sshd keeps the first value it reads) is in the setup plan (#167).
+- **Checks:** `factory/checks.sh` passes; `/code-review` ran twice; its findings (the bot's credentials, an
+  explicit list, the canary in the provider path, `sudo` for `sshd -T`, keyboard-interactive login) are fixed.
+  Prose went through the humanizer.
+- **Not done:** the provider path hasn't been run as a drill; it was written from what the owner did.
+

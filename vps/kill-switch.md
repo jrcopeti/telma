@@ -98,9 +98,12 @@ you know.
 When the provider reports a breach on their side, the host may be compromised in ways you can't see
 from inside it. Work from your own machine and the provider's panel, in this order:
 
-1. Cut the credentials from a browser: everything in step 2 above, plus any mail app password and the
-   provider's panel password. None of it needs the host, and nobody can use the credentials while you
-   work.
+1. Cut the credentials from a browser. None of it needs the host, and nobody can use the credentials
+   while you work. Telma's: the brain deploy key, her OpenRouter key and the eval key, her Discord bot
+   token and any webhook URLs, and the other items in step 2. The bot shares the host, so cut its
+   credentials too, as [the bot's kill switch](https://github.com/jrcopeti/ticket-bay-bot/blob/main/vps/ticket-bay-bot/kill-switch.md)
+   lists them. Then the mail app password, the provider's panel password and any admin SSH key you
+   authorised on the host.
 2. Power the host off from the provider's panel, not with a command on it.
 3. Copy the disk before you reinstall. Boot the provider's rescue system, mount the disk read-only and
    copy it to your machine as one archive. Never extract it whole and never run anything from it: old
@@ -109,7 +112,9 @@ from inside it. Work from your own machine and the provider's panel, in this ord
    in the logs. The copy can't show a read of the disk on the provider's side, edits to the logs, or
    changed system programs.
 5. Reinstall and rebuild (see [README.md](README.md)). A fresh install may accept passwords from the
-   internet until you change that, so check SSH's effective settings before you rely on the host
-   (`sshd -T | grep -i passwordauthentication`).
+   internet until you change that. Before you put anything on the host, turn password login off and
+   check that SSH reports it as off: `sudo sshd -T | grep -i passwordauthentication` must print
+   `passwordauthentication no`. An error or empty output is not a pass.
 6. Put the new credentials on the new host only. You paste them there with hidden input, a prompt that
    doesn't echo what you type.
+7. The brain's canary is burned too, even if it never fired: delete it and make a new one, as in step 4.

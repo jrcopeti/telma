@@ -154,13 +154,6 @@ def main():
         r = host_script("deploy_host.py", copy, local)
         check("a running job: nothing copied, exit 5, named", r.returncode == 5 and "smoke-job" in r.stderr, f"{r.returncode}: {r.stderr.strip()[-300:]}")
 
-        r = host_script("smoke_host.py", request(action="remove_ledger", ledger=LEDGER), local)
-        check("the scratch ledger removed", r.returncode == 0, r.stderr.strip()[-300:])
-        copy["stamp"] = "smoke-2b"
-        r = host_script("deploy_host.py", copy, local)
-        check("no ledger yet: the copy goes ahead and says it assumed no job runs",
-              r.returncode == 0 and "ledger-note: no ledger yet" in r.stderr, f"{r.returncode}: {r.stderr.strip()[-300:]}")
-
         host_script("smoke_host.py", request(action="swap_for_link"), local)
         r = host_script("deploy_host.py", request(action="read", files=[path]), local)
         check("a symlinked folder: reported, never read through", "link" in (json.loads(r.stdout).get(path) or {}), r.stdout[-300:])

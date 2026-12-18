@@ -178,19 +178,12 @@ def keep(stamp_fd, p, data, s):
     made.append((folder, os.path.basename(p)))
 
 
-LEDGER_NOTE = "ledger-note: no ledger yet (no job has run on this host), so no job is running"  # as running_jobs.py prints it
-notes = []  # what the host side noticed and the owner should see
-
-
 def running_jobs():
     """Job ids her cron ledger has claimed or running, read as agent: the last line of output is
     the list as JSON, so anything her login profile prints before it is ignored."""
     r = subprocess.run(req["as_agent"] + ["python3 -I - " + shlex.quote(R + req["ledger"])],
                        input=req["running_code"], capture_output=True, text=True)
     lines = r.stdout.strip().splitlines()
-    # only the script's own words, right before its JSON line: her login profile prints before the script,
-    # so it can't put a line there, and any other text (or a control code) is never passed on
-    notes.extend(lines[-2:-1] if lines[-2:-1] == [LEDGER_NOTE] else [])
     try:
         if r.returncode:
             raise ValueError
@@ -252,8 +245,6 @@ def copy_files():
     except Exception as e:
         print("swapped %s, then %s: %s" % (", ".join(done) or "nothing", type(e).__name__, e), file=sys.stderr)
         sys.exit(6)
-    for note in notes:  # stdout is the JSON list of what was swapped; deploy.py shows stderr
-        print(note, file=sys.stderr)
     print(json.dumps(done))
 
 

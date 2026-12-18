@@ -612,25 +612,15 @@ about the owner's flow changes beyond the one line in their values file.
 - **Why now:** the hosting provider reported a breach on 2026-12-17. The owner rotated every credential, kept a
   copy of the old disk, reinstalled Ubuntu and rebuilt both agents. Hermes stayed at the pinned `v0.23.2`; both
   gateways and all nine jobs are on. `deploy/2026-12-18-1` is the deploy tag; `deployed` is still `3a4b02a`.
-- **The bug:** the first `deploy.py` on the new host stopped with "unable to open database file".
+- **The bug and the fix:** the first `deploy.py` on the new host stopped with "unable to open database file".
   `remote/running_jobs.py` opens `~/.hermes/cron/executions.db`, which Hermes creates when it claims its first
-  run, so a fresh host has none. `hermes cron runs` creates it.
-- **The fix:** a missing ledger counts as no running jobs only when its own folder, `cron/`, is a real folder.
-  It still stops the copy for a ledger it can't read (corrupt, zero bytes, no `executions` table, permissions),
-  a dangling symlink at the ledger or on its path, a `cron/` that is missing, a file or a dangling link, and any
-  other OS error. `lstat` is used, so a dangling link is not "no ledger".
-- **The note:** when it assumes no jobs, the script prints `ledger-note: no ledger yet ...` before its JSON line;
-  `deploy_host.py` passes it on stderr and `deploy.py` prints it after a successful copy. `deploy_host.py` passes
-  on only that exact text, and only as the line right before the JSON, because her login profile prints before
-  the script and could otherwise plant a line, escape codes included, in the owner's terminal.
-- **Review rounds:** four `/code-review` rounds and two `/adversarial-tester` rounds. The tester proved a
-  dangling `cron/` symlink was read as "no ledger yet" (first version only needed `~/.hermes` to exist) and then
-  the forged-note line. Both are fixed and tested (`vps/test_deploy.py`, 44 tests, and a new step in
-  `smoke-deploy.py --local`).
-- **Known limits:** the note appears after the copy, not before; if Hermes ever moves the ledger inside `cron/`,
-  a deploy reads that as "no jobs" and the note is the only sign; a host with no `cron/` at all stops the first
-  deploy (the Hermes docs don't say whether `cron/` exists before any job); `smoke-deploy.py` has not been run
-  against the real host. The owner decided against a confirmation prompt on the assumed-absent path.
+  run. A missing ledger now means no running jobs; a ledger that exists but can't be read still stops the copy.
+  One test for each (`vps/test_deploy.py`).
+- **Kept small on purpose (the owner's call):** a first version also checked the ledger's folder, printed a note
+  after the copy and filtered it against forged lines, and ran in the smoke test. The owner judged that overhead
+  and asked for the minimal fix. The cost: any missing path, including a dangling `cron/` link or a ledger that
+  Hermes moves, reads as "no running jobs". An adversarial review of the larger version had proved the dangling
+  `cron/` case.
 - **Other gotchas from the rebuild:** `deploy.py` copies only into folders that exist; Hermes hooks need approval
   after a deploy (`hermes chat --accept-hooks`, one cheap message per agent); running host `git` in the brain or
   the push clone as root says "dubious ownership", so run it as `agent` with
@@ -640,4 +630,3 @@ about the owner's flow changes beyond the one line in their values file.
   five seconds. `check-drift.py`: 17 of 18 in sync; `vps/brain-skills/capture/SKILL.md` is "host ahead" (brain PR
   #9 changed it and sync-brain brought it over), so the repo copy is stale. Updating it needs an eval run, so it
   waits for the new eval key and profile.
-

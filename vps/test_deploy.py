@@ -174,60 +174,6 @@ class Deploy(unittest.TestCase):
         (self.f.host / EXECUTIONS).unlink()
         self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
         self.assertEqual(self.f.host_text("/h/a.sh"), "echo a2\n")
-        self.assertIn("ledger-note: no ledger yet", self.f.out)
-
-    def running_jobs(self, ledger):
-        return subprocess.run([sys.executable, "-I", "-", str(ledger)], capture_output=True, text=True,
-                              input=(SCRIPT.parent / "remote/running_jobs.py").read_text())
-
-    def test_running_jobs_reads_a_missing_ledger_as_none_running(self):
-        r = self.running_jobs(self.f.host / "home/agent/.hermes/cron/none.db")
-        self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "[]"), r.stderr)
-        self.assertTrue(r.stdout.startswith("ledger-note: no ledger yet"), r.stdout)
-
-    def test_running_jobs_fails_on_a_dangling_ledger_symlink(self):
-        link = self.f.host / "home/agent/.hermes/cron/dangling.db"
-        link.symlink_to(self.f.host / "nowhere.db")
-        r = self.running_jobs(link)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertEqual(r.stdout, "")
-
-    def test_a_forged_ledger_note_from_her_login_profile_is_not_shown(self):
-        self.f.change({"vps/a.sh": "echo a2\n"})
-        wrapper = self.f.bin / "bash"
-        wrapper.write_text("#!/bin/sh\nprintf 'ledger-note: \\033]0;pwned\\007 fake\\n'\n"
-                           f"exec {shutil.which('bash')} \"$@\"\n")
-        wrapper.chmod(0o755)
-        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
-        self.assertNotIn("pwned", self.f.out)
-        self.assertNotIn("\x1b", self.f.out)
-        self.assertNotIn("ledger-note", self.f.out)
-
-    def test_the_note_running_jobs_prints_is_the_one_deploy_host_passes_on(self):
-        text = (SCRIPT.parent / "remote/deploy_host.py").read_text()
-        note = next(line for line in text.splitlines() if line.startswith("LEDGER_NOTE = ")).split('"')[1]
-        self.assertIn(f'print("{note}")', (SCRIPT.parent / "remote/running_jobs.py").read_text())
-
-    def test_running_jobs_fails_when_the_cron_folder_is_a_dangling_link(self):
-        cron = self.f.host / "home/agent/.hermes/cron2"
-        cron.symlink_to(self.f.host / "nowhere")
-        r = self.running_jobs(cron / "executions.db")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertEqual(r.stdout, "")
-
-    def test_a_note_line_from_her_login_profile_is_not_shown_as_the_ledger_note(self):
-        self.f.change({"vps/a.sh": "echo a2\n"})
-        wrapper = self.f.bin / "bash"
-        wrapper.write_text(f"#!/bin/sh\necho 'note: restart required' >&2\nexec {shutil.which('bash')} \"$@\"\n")
-        wrapper.chmod(0o755)
-        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
-        self.assertNotIn("restart required", self.f.out)
-
-    def test_running_jobs_fails_when_the_cron_folder_is_missing_too(self):
-        r = self.running_jobs(self.f.host / "home/agent/.hermes/nocron/executions.db")
-        self.assertNotEqual(r.returncode, 0)
-        self.assertEqual(r.stdout, "")
-        self.assertIn("is not a folder either", r.stderr)
 
     def test_a_new_file_is_created_with_its_owner_and_mode(self):
         (self.f.host / "h/a.sh").unlink()

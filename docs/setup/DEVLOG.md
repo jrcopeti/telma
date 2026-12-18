@@ -422,3 +422,16 @@
   argument count.
 - The guards in `factory/checks.sh` and `.github/workflows/check-brain.yml` can now be dropped (both protected;
   for the owner, in a follow-up). The CI `unit-tests` job needs no PyYAML for these tests.
+
+## 2026-12-18: step 9 gets the SSH password trap
+
+- The owner's rebuild after a provider incident found that a fresh Ubuntu image from the provider shipped
+  `/etc/ssh/sshd_config.d/50-cloud-init.conf` with `PasswordAuthentication yes`. sshd keeps the first value it
+  reads, so root accepted passwords from the internet until a `00-keys-only.conf` drop-in came first (about four
+  hours, only the owner's logins succeeded).
+- Step 9's row now asks Step 1b of the guide to write that drop-in on a VPS and to check
+  `sudo sshd -T` for `passwordauthentication no` and `kbdinteractiveauthentication no` before anything else
+  goes on the host, stopping on any other output. (Keyboard-interactive is the second way a provider's
+  settings can still let passwords in.) The open PR #166 adds the same check to the rebuild path in
+  `vps/kill-switch.md`; it is not on `main` yet.
+- Nothing else in the plan changed; no step was added.

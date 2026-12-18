@@ -174,6 +174,7 @@ class Deploy(unittest.TestCase):
         (self.f.host / EXECUTIONS).unlink()
         self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
         self.assertEqual(self.f.host_text("/h/a.sh"), "echo a2\n")
+        self.assertIn("note: no ledger yet", self.f.out)
 
     def running_jobs(self, ledger):
         return subprocess.run([sys.executable, "-I", "-", str(ledger)], capture_output=True, text=True,
@@ -182,6 +183,7 @@ class Deploy(unittest.TestCase):
     def test_running_jobs_reads_a_missing_ledger_as_none_running(self):
         r = self.running_jobs(self.f.host / "home/agent/.hermes/cron/none.db")
         self.assertEqual((r.returncode, r.stdout.splitlines()[-1]), (0, "[]"), r.stderr)
+        self.assertTrue(r.stdout.startswith("note: no ledger yet"), r.stdout)
 
     def test_running_jobs_fails_on_a_dangling_ledger_symlink(self):
         link = self.f.host / "home/agent/.hermes/cron/dangling.db"

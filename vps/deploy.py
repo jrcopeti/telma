@@ -442,7 +442,10 @@ def deploy(args):
         print("no tag is offered for a copy that may not have run: when check-drift.py shows what landed, tag by hand",
               file=sys.stderr)
         return 3
-    print(f"\ncopied {len(deployed)} file(s); the old ones are in {backup}/ on the host\n")
+    print(f"\ncopied {len(deployed)} file(s); the old ones are in {backup}/ on the host")
+    if r.stderr.strip():
+        print(r.stderr.strip())
+    print()
     skipped = args.skip_eval and any(Path(r["repo"]).name in EVAL_GATED for r in deployed)
     host_log({"event": "deploy", "commit": head, "files": [r["repo"] for r in deployed],
               "eval_skipped": bool(skipped), "backup": f"{backup}/"})

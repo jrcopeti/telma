@@ -16,6 +16,7 @@ passed, 1 when one failed, 2 when it couldn't run.
 import argparse
 import base64
 import grp
+import hashlib
 import importlib.util
 import json
 import os
@@ -153,6 +154,14 @@ def main():
         check("a running job marked in the scratch ledger", r.returncode == 0, r.stderr.strip()[-300:])
         r = host_script("deploy_host.py", copy, local)
         check("a running job: nothing copied, exit 5, named", r.returncode == 5 and "smoke-job" in r.stderr, f"{r.returncode}: {r.stderr.strip()[-300:]}")
+
+        r = host_script("smoke_host.py", request(action="remove_ledger", ledger=LEDGER), local)
+        check("the scratch ledger removed", r.returncode == 0, r.stderr.strip()[-300:])
+        copy["stamp"] = "smoke-2b"
+        r = host_script("deploy_host.py", copy, local)
+        check("no ledger yet: the copy goes ahead and says it assumed no job runs",
+              r.returncode == 0 and "note: no ledger yet" in r.stderr, f"{r.returncode}: {r.stderr.strip()[-300:]}")
+        copy["files"][0]["was"] = hashlib.sha256(new).hexdigest()
 
         host_script("smoke_host.py", request(action="swap_for_link"), local)
         r = host_script("deploy_host.py", request(action="read", files=[path]), local)

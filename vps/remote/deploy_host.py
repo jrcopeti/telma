@@ -178,12 +178,16 @@ def keep(stamp_fd, p, data, s):
     made.append((folder, os.path.basename(p)))
 
 
+notes = []  # what the host side noticed and the owner should see: "note: ..." lines
+
+
 def running_jobs():
     """Job ids her cron ledger has claimed or running, read as agent: the last line of output is
     the list as JSON, so anything her login profile prints before it is ignored."""
     r = subprocess.run(req["as_agent"] + ["python3 -I - " + shlex.quote(R + req["ledger"])],
                        input=req["running_code"], capture_output=True, text=True)
     lines = r.stdout.strip().splitlines()
+    notes.extend(line for line in lines[:-1] if line.startswith("note:"))
     try:
         if r.returncode:
             raise ValueError
@@ -245,6 +249,8 @@ def copy_files():
     except Exception as e:
         print("swapped %s, then %s: %s" % (", ".join(done) or "nothing", type(e).__name__, e), file=sys.stderr)
         sys.exit(6)
+    for note in notes:  # stdout is the JSON list of what was swapped; deploy.py shows stderr
+        print(note, file=sys.stderr)
     print(json.dumps(done))
 
 

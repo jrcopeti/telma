@@ -623,7 +623,7 @@ about the owner's flow changes beyond the one line in their values file.
   `deploy_host.py` passes it on stderr and `deploy.py` prints it after a successful copy. `deploy_host.py` passes
   on only that exact text, and only as the line right before the JSON, because her login profile prints before
   the script and could otherwise plant a line, escape codes included, in the owner's terminal.
-- **Review rounds:** three `/code-review` rounds and two `/adversarial-tester` rounds. The tester proved a
+- **Review rounds:** four `/code-review` rounds and two `/adversarial-tester` rounds. The tester proved a
   dangling `cron/` symlink was read as "no ledger yet" (first version only needed `~/.hermes` to exist) and then
   the forged-note line. Both are fixed and tested (`vps/test_deploy.py`, 44 tests, and a new step in
   `smoke-deploy.py --local`).

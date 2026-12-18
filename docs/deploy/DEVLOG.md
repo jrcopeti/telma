@@ -607,3 +607,26 @@ writes each deploy, tag and `deployed` move to a root-owned log on the host and 
 back from it before it numbers a tag. The README's "Where the record lives" has the detail. Nothing
 about the owner's flow changes beyond the one line in their values file.
 
+## 2026-12-18: a fresh host has no cron ledger (PR #165), and the host was rebuilt
+
+- **Why now:** the hosting provider reported a breach on 2026-12-17. The owner rotated every credential, kept a
+  copy of the old disk, reinstalled Ubuntu and rebuilt both agents. Hermes stayed at the pinned `v0.23.2`; both
+  gateways and all nine jobs are on. `deploy/2026-12-18-1` is the deploy tag; `deployed` is still `3a4b02a`.
+- **The bug and the fix:** the first `deploy.py` on the new host stopped with "unable to open database file".
+  `remote/running_jobs.py` opens `~/.hermes/cron/executions.db`, which Hermes creates when it claims its first
+  run. A missing ledger now means no running jobs; a ledger that exists but can't be read still stops the copy.
+  One test for each (`vps/test_deploy.py`).
+- **Kept small on purpose (the owner's call):** a first version also checked the ledger's folder, printed a note
+  after the copy and filtered it against forged lines, and ran in the smoke test. The owner judged that overhead
+  and asked for the minimal fix. The cost: any missing path, including a dangling `cron/` link or a ledger that
+  Hermes moves, reads as "no running jobs". An adversarial review of the larger version had proved the dangling
+  `cron/` case.
+- **Other gotchas from the rebuild:** `deploy.py` copies only into folders that exist; Hermes hooks need approval
+  after a deploy (`hermes chat --accept-hooks`, one cheap message per agent); running host `git` in the brain or
+  the push clone as root says "dubious ownership", so run it as `agent` with
+  `-c core.hooksPath=/dev/null -c core.fsmonitor=false`.
+- **Read-only check, 2026-12-18 18:37 UTC:** every run in both agents' histories `completed`, all jobs on
+  schedule, both gateways up for 17 hours. Telma's Discord connection dropped once (13:50 UTC) and reconnected in
+  five seconds. `check-drift.py`: 17 of 18 in sync; `vps/brain-skills/capture/SKILL.md` is "host ahead" (brain PR
+  #9 changed it and sync-brain brought it over), so the repo copy is stale. Updating it needs an eval run, so it
+  waits for the new eval key and profile.

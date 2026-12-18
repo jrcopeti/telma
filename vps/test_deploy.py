@@ -164,10 +164,16 @@ class Deploy(unittest.TestCase):
 
     def test_an_unreadable_ledger_stops_the_copy(self):
         self.f.change({"vps/a.sh": "echo a2\n"})
-        (self.f.host / EXECUTIONS).unlink()
+        (self.f.host / EXECUTIONS).write_text("not a database")
         self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 2, self.f.out)
         self.assertIn("couldn't read her running jobs", self.f.out)
         self.assertEqual(self.f.host_text("/h/a.sh"), "echo a\n")
+
+    def test_a_ledger_that_does_not_exist_yet_means_no_running_jobs(self):
+        self.f.change({"vps/a.sh": "echo a2\n"})
+        (self.f.host / EXECUTIONS).unlink()
+        self.assertEqual(self.f.deploy("vps/a.sh", answers="y\n"), 0, self.f.out)
+        self.assertEqual(self.f.host_text("/h/a.sh"), "echo a2\n")
 
     def test_a_new_file_is_created_with_its_owner_and_mode(self):
         (self.f.host / "h/a.sh").unlink()
